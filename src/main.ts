@@ -337,9 +337,10 @@ export default class KanbanPlugin extends Plugin {
   }
 
   async newKanban(folder?: TFolder) {
+    const { app } = this;
     const targetFolder = folder
       ? folder
-      : this.app.fileManager.getNewFileParent(app.workspace.getActiveFile()?.path || '');
+      : app.fileManager.getNewFileParent(app.workspace.getActiveFile()?.path || '');
 
     try {
       const kanban: TFile = await (app.fileManager as any).createNewMarkdownFile(
@@ -347,8 +348,8 @@ export default class KanbanPlugin extends Plugin {
         t('Untitled Kanban')
       );
 
-      await this.app.vault.modify(kanban, basicFrontmatter);
-      await this.app.workspace.getLeaf().setViewState({
+      await app.vault.modify(kanban, basicFrontmatter);
+      await app.workspace.getLeaf().setViewState({
         type: kanbanViewType,
         state: { file: kanban.path },
       });
@@ -358,8 +359,9 @@ export default class KanbanPlugin extends Plugin {
   }
 
   registerEvents() {
+    const { app } = this;
     this.registerEvent(
-      this.app.workspace.on('file-menu', (menu, file, source, leaf) => {
+      app.workspace.on('file-menu', (menu, file, source, leaf) => {
         if (source === 'link-context-menu') return;
 
         const fileIsFile = file instanceof TFile;
@@ -384,7 +386,7 @@ export default class KanbanPlugin extends Plugin {
           fileIsFile &&
           leaf &&
           source === 'sidebar-context-menu' &&
-          hasFrontmatterKey(file)
+          hasFrontmatterKey(app, file)
         ) {
           const views = this.getKanbanViews(getParentWindow(leaf.view.containerEl));
           let haveKanbanView = false;
@@ -417,7 +419,7 @@ export default class KanbanPlugin extends Plugin {
           leafIsMarkdown &&
           fileIsFile &&
           ['more-options', 'pane-more-options', 'tab-header'].includes(source) &&
-          hasFrontmatterKey(file)
+          hasFrontmatterKey(app, file)
         ) {
           menu.addItem((item) => {
             item
@@ -573,6 +575,7 @@ export default class KanbanPlugin extends Plugin {
   }
 
   registerCommands() {
+    const { app } = this;
     this.addCommand({
       id: 'create-new-kanban-board',
       name: t('Create new board'),
@@ -725,8 +728,9 @@ export default class KanbanPlugin extends Plugin {
 
   registerMonkeyPatches() {
     const self = this;
+    const { app } = this;
 
-    this.app.workspace.onLayoutReady(() => {
+    app.workspace.onLayoutReady(() => {
       this.register(
         around((app as any).commands, {
           executeCommand(next) {
@@ -745,7 +749,7 @@ export default class KanbanPlugin extends Plugin {
     });
 
     this.register(
-      around(this.app.workspace, {
+      around(app.workspace, {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         setActiveLeaf(next) {
@@ -779,17 +783,19 @@ export default class KanbanPlugin extends Plugin {
 
         setViewState(next) {
           return function (state: ViewState, ...rest: any[]) {
+            const file = state.state?.file;
             if (
               // Don't force kanban mode during shutdown
               self._loaded &&
               // If we have a markdown file
               state.type === 'markdown' &&
-              state.state?.file &&
+              typeof file === 'string' &&
+              file.length > 0 &&
               // And the current mode of the file is not set to markdown
-              self.kanbanFileModes[this.id || state.state.file] !== 'markdown'
+              self.kanbanFileModes[this.id || file] !== 'markdown'
             ) {
               // Then check for the kanban frontMatterKey
-              const cache = self.app.metadataCache.getCache(state.state.file);
+              const cache = app.metadataCache.getCache(file);
 
               if (cache?.frontmatter && cache.frontmatter[frontmatterKey]) {
                 // If we have it, force the view type to kanban
@@ -798,7 +804,7 @@ export default class KanbanPlugin extends Plugin {
                   type: kanbanViewType,
                 };
 
-                self.kanbanFileModes[state.state.file] = kanbanViewType;
+                self.kanbanFileModes[file] = kanbanViewType;
 
                 return next.apply(this, [newState, ...rest]);
               }

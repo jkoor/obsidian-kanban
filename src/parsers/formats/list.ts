@@ -2,7 +2,7 @@ import update from 'immutability-helper';
 import { Content, List, Parent, Root } from 'mdast';
 import { ListItem } from 'mdast-util-from-markdown/lib';
 import { toString } from 'mdast-util-to-string';
-import { stringifyYaml } from 'obsidian';
+import { App, stringifyYaml } from 'obsidian';
 import { KanbanSettings } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { generateInstanceId } from 'src/components/helpers';
@@ -194,7 +194,7 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
   itemData.title = preprocessTitle(stateManager, dedentNewLines(executeDeletion(title)));
 
   const firstLineEnd = itemData.title.indexOf('\n');
-  const inlineFields = extractInlineFields(itemData.title, true);
+  const inlineFields = extractInlineFields(stateManager.app, itemData.title, true);
 
   if (inlineFields?.length) {
     const inlineMetadata = (itemData.metadata.inlineMetadata = inlineFields.reduce((acc, curr) => {
@@ -333,7 +333,8 @@ export function astToUnhydratedBoard(
 }
 
 export function updateItemContent(stateManager: StateManager, oldItem: Item, newContent: string) {
-  const md = `- [${oldItem.data.checkChar}] ${addBlockId(indentNewLines(newContent), oldItem)}`;
+  const content = indentNewLines(stateManager.app, newContent);
+  const md = `- [${oldItem.data.checkChar}] ${addBlockId(content, oldItem)}`;
 
   const ast = parseFragment(stateManager, md);
   const itemData = listItemToItemData(stateManager, md, (ast.children[0] as List).children[0]);
@@ -358,7 +359,7 @@ export function newItem(
   checkChar: string,
   forceEdit?: boolean
 ) {
-  const md = `- [${checkChar}] ${indentNewLines(newContent)}`;
+  const md = `- [${checkChar}] ${indentNewLines(stateManager.app, newContent)}`;
   const ast = parseFragment(stateManager, md);
   const itemData = listItemToItemData(stateManager, md, (ast.children[0] as List).children[0]);
 
@@ -400,11 +401,11 @@ export function reparseBoard(stateManager: StateManager, board: Board) {
   }
 }
 
-function itemToMd(item: Item) {
-  return `- [${item.data.checkChar}] ${addBlockId(indentNewLines(item.data.titleRaw), item)}`;
+function itemToMd(app: App, item: Item) {
+  return `- [${item.data.checkChar}] ${addBlockId(indentNewLines(app, item.data.titleRaw), item)}`;
 }
 
-function laneToMd(lane: Lane) {
+function laneToMd(app: App, lane: Lane) {
   const lines: string[] = [];
 
   lines.push(`## ${replaceNewLines(laneTitleWithMaxItems(lane.data.title, lane.data.maxItems))}`);
@@ -416,7 +417,7 @@ function laneToMd(lane: Lane) {
   }
 
   lane.children.forEach((item) => {
-    lines.push(itemToMd(item));
+    lines.push(itemToMd(app, item));
   });
 
   lines.push('');
@@ -426,12 +427,12 @@ function laneToMd(lane: Lane) {
   return lines.join('\n');
 }
 
-function archiveToMd(archive: Item[]) {
+function archiveToMd(app: App, archive: Item[]) {
   if (archive.length) {
     const lines: string[] = [archiveString, '', `## ${t('Archive')}`, ''];
 
     archive.forEach((item) => {
-      lines.push(itemToMd(item));
+      lines.push(itemToMd(app, item));
     });
 
     return lines.join('\n');
@@ -440,12 +441,12 @@ function archiveToMd(archive: Item[]) {
   return '';
 }
 
-export function boardToMd(board: Board) {
+export function boardToMd(app: App, board: Board) {
   const lanes = board.children.reduce((md, lane) => {
-    return md + laneToMd(lane);
+    return md + laneToMd(app, lane);
   }, '');
 
   const frontmatter = ['---', '', stringifyYaml(board.data.frontmatter), '---', '', ''].join('\n');
 
-  return frontmatter + lanes + archiveToMd(board.data.archive) + settingsToCodeblock(board);
+  return frontmatter + lanes + archiveToMd(app, board.data.archive) + settingsToCodeblock(board);
 }

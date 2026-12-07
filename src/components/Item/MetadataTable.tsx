@@ -105,6 +105,7 @@ export function getDateFromObj(v: any, stateManager: StateManager) {
 export function getLinkFromObj(v: any, view: KanbanView) {
   if (typeof v !== 'object' || !v.path) return null;
 
+  const { app } = view;
   const file = app.vault.getAbstractFileByPath(v.path);
   if (file && file instanceof TFile) {
     const link = app.fileManager.generateMarkdownLink(file, view.file.path, v.subpath, v.display);

@@ -41,7 +41,7 @@ export class ListFormat implements BaseFormat {
   }
 
   boardToMd(board: Board) {
-    return boardToMd(board);
+    return boardToMd(this.stateManager.app, board);
   }
 
   mdToBoard(md: string) {

@@ -85,6 +85,7 @@ export interface ItemContentProps {
 }
 
 function checkCheckbox(stateManager: StateManager, title: string, checkboxIndex: number) {
+  const { app, file } = stateManager;
   let count = 0;
 
   const lines = title.split(/\n\r?/g);
@@ -100,11 +101,11 @@ function checkCheckbox(stateManager: StateManager, title: string, checkboxIndex:
 
     if (match) {
       if (count === checkboxIndex) {
-        const updates = toggleTaskString(line, stateManager.file);
+        const updates = toggleTaskString(app, line, file);
         if (updates) {
           results.push(updates);
         } else {
-          const check = match[3] === ' ' ? getTaskStatusDone() : ' ';
+          const check = match[3] === ' ' ? getTaskStatusDone(app) : ' ';
           const m1 = match[1] ?? '';
           const m2 = match[2] ?? '';
           const m4 = match[4] ?? '';

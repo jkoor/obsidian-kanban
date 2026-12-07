@@ -48,6 +48,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
       if (dragEntity.scopeId === 'htmldnd') {
         const data = dragEntity.getData();
         const stateManager = plugin.getStateManagerFromViewID(data.viewId, data.win);
+        const { app, file } = stateManager;
         const dropPath = dropEntity.getPath();
         const destinationParent = getEntityFromPath(stateManager.state, dropPath.slice(0, -1));
 
@@ -57,8 +58,8 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
             const isComplete = !!destinationParent?.data?.shouldMarkItemsComplete;
 
             if (isComplete) {
-              item = update(item, { data: { checkChar: { $set: getTaskStatusPreDone() } } });
-              const updates = toggleTask(item, stateManager.file);
+              item = update(item, { data: { checkChar: { $set: getTaskStatusPreDone(app) } } });
+              const updates = toggleTask(app, item, file);
               if (updates) {
                 const [itemStrings, checkChars, thisIndex] = updates;
                 const nextItem = itemStrings[thisIndex];
@@ -74,7 +75,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                 },
                 checkChar: {
                   $set: destinationParent?.data?.shouldMarkItemsComplete
-                    ? getTaskStatusDone()
+                    ? getTaskStatusDone(app)
                     : ' ',
                 },
               },
