@@ -26,7 +26,7 @@ import KanbanPlugin from './main';
 import { frontmatterKey } from './parsers/common';
 
 export const kanbanViewType = 'kanban';
-export const kanbanIcon = 'lucide-trello';
+export const kanbanIcon = 'lucide-square-kanban';
 
 export class KanbanView extends TextFileView implements HoverParent {
   plugin: KanbanPlugin;
@@ -392,7 +392,7 @@ export class KanbanView extends TextFileView implements HoverParent {
             .addItem((item) =>
               item
                 .setTitle(t('View as board'))
-                .setIcon('lucide-trello')
+                .setIcon(kanbanIcon)
                 .setChecked(view === 'basic' || view === 'board')
                 .onClick(() => this.setView('board'))
             )

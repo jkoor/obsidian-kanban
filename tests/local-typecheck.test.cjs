@@ -81,6 +81,10 @@ load(
 const { KanbanPlugin, KanbanView, kanbanViewType, StateManager, getTaskStatusDone, getTaskStatusPreDone } =
   bundle.exports;
 
+test('uses the square Kanban icon for the board view', () => {
+  assert.equal(KanbanView.prototype.getIcon(), 'lucide-square-kanban');
+});
+
 test('restores a workspace leaf as Kanban only for a valid board path', async (t) => {
   const lookups = [];
   const plugin = Object.assign(new KanbanPlugin(), {
