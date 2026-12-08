@@ -1579,9 +1579,14 @@ export class KanbanSettingsTab extends PluginSettingTab {
   display() {
     const { containerEl } = this;
 
+    this.settingsManager.cleanUp();
     containerEl.empty();
     containerEl.addClass(c('board-settings-modal'));
 
     this.settingsManager.constructUI(containerEl, t('Kanban Plugin'), false);
+  }
+
+  hide() {
+    this.settingsManager.cleanUp();
   }
 }

@@ -6,6 +6,8 @@ import MagicString from 'magic-string';
 import path from 'path';
 import process from 'process';
 
+import { choicesScript, patchChoicesWindow } from './choices-window.mjs';
+
 const toFunction = (functionOrValue) => {
   if (typeof functionOrValue === 'function') return functionOrValue;
   return () => functionOrValue;
@@ -90,7 +92,8 @@ const replace = (options = {}) => {
         if (exclude && args.path.match(exclude)) {
           return;
         }
-        const source = await fs.promises.readFile(args.path, 'utf8');
+        let source = await fs.promises.readFile(args.path, 'utf8');
+        if (choicesScript.test(args.path)) source = patchChoicesWindow(source);
         const contents = empty ? source : replaceCode(source, args.path, pattern, functionValues);
         return { contents, loader: 'default' };
       });
@@ -210,7 +213,7 @@ const context = await esbuild.context({
     NodeModulesPolyfillPlugin(),
     lessLoader(),
     replace({
-      include: /node_modules\/.*/,
+      include: new RegExp(`node_modules/.*|${choicesScript.source}`),
       values: {
         setTimeout: 'activeWindow.setTimeout',
         clearTimeout: 'activeWindow.clearTimeout',

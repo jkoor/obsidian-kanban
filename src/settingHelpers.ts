@@ -88,8 +88,9 @@ export function createSearchSelect({
 }: CreateSearchSelectParams) {
   return (setting: Setting) => {
     setting.controlEl.createEl('select', {}, (el) => {
-      // el must be in the dom, so we setTimeout
-      el.win.setTimeout(() => {
+      // Wait for Obsidian to attach the settings to their window.
+      const win = el.win;
+      const setupTimer = win.setTimeout(() => {
         let list = choices;
 
         const [value, globalValue] = manager.getSetting(key, local);
@@ -173,6 +174,8 @@ export function createSearchSelect({
           el.removeEventListener('change', onChange);
         });
       });
+
+      manager.cleanupFns.push(() => win.clearTimeout(setupTimer));
 
       if (warningText) {
         setting.descEl.createDiv({}, (div) => {
