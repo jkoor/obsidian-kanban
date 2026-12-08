@@ -2,7 +2,7 @@
 
 ## 主轴
 
-Obsidian Kanban 2.0.51 的 001 本地类型检查、002 Windows lint、003 简体中文界面和 004 默认图标已合入主分支。切换中英文后，旧看板的归档和完成列状态可以继续读取。 [开发计划](PLAN.md)
+Obsidian Kanban 已将版本更新至 2.1.0，作者为 Hardy，项目链接指向 `jkoor/obsidian-kanban`。本地类型检查、Windows lint、简体中文界面和新默认图标已合入主分支。切换中英文后，旧看板的归档和完成列状态可以继续读取。 [开发计划](PLAN.md)
 
 ## 下一步
 
@@ -12,7 +12,7 @@ Obsidian Kanban 2.0.51 的 001 本地类型检查、002 Windows lint、003 简�
 
 | 检查 | 结果 |
 |---|---|
-| `node --test` | 14 项通过，涵盖语言回退、中英文看板往返、解析失败时保护原文、ESLint 的 TypeScript 项目范围和行尾规则。 |
+| `node --test` | 16 项通过，涵盖发布元数据、语言回退、中英文看板往返、解析失败时保护原文、ESLint 的 TypeScript 项目范围和行尾规则。 |
 | `npm run typecheck` | 通过。 |
 | `npm run build` | 通过，生成 `main.js` 和 `styles.css`，与现有 `manifest.json` 一起用于独立测试库。 |
 | `npm run lint` | Windows 工作区的 TypeScript 源码按 LF 检出，全仓 lint 通过。 |
@@ -23,6 +23,7 @@ Obsidian Kanban 2.0.51 的 001 本地类型检查、002 Windows lint、003 简�
 
 ## 最近改动
 
+- 2026-12-08 完成 005。纳入原有的未追踪项目文件，更新作者、GitHub 链接、插件清单、兼容版本表和发布说明。 [005 规格](../specs/005-update-project-metadata.md)
 - 2026-12-08 合并 002 和 003，完成全仓 lint 验收。 [002 规格](../specs/002-restore-windows-lint.md) · [003 规格](../specs/003-simplified-chinese-i18n.md)
 - 2026-12-07 完成 004。默认图标改为 `lucide-square-kanban`，看板视图菜单复用该图标。 [图标定义](../src/KanbanView.tsx#L29)
 - 2026-12-07 完成 001。命令、事件和看板读写使用现有宿主实例，工作区恢复先验证文件路径再查询元数据。 [001 规格](../specs/001-restore-local-typecheck.md)

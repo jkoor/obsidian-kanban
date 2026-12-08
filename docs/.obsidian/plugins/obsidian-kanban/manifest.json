@@ -1,10 +1,10 @@
 {
   "id": "obsidian-kanban",
   "name": "Kanban",
-  "version": "1.5.2",
+  "version": "2.1.0",
   "minAppVersion": "1.0.0",
   "description": "Create markdown-backed Kanban boards in Obsidian.",
-  "author": "mgmeyers",
-  "authorUrl": "https://github.com/mgmeyers/obsidian-kanban",
+  "author": "Hardy",
+  "authorUrl": "https://github.com/jkoor/obsidian-kanban",
   "isDesktopOnly": false
 }

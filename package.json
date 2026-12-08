@@ -1,6 +1,6 @@
 {
   "name": "obsidian-kanban",
-  "version": "2.0.51",
+  "version": "2.1.0",
   "description": "This is a sample plugin for Obsidian (https://obsidian.md)",
   "main": "main.js",
   "scripts": {
@@ -16,7 +16,12 @@
     "release": "git commit -m $npm_package_version && git tag $npm_package_version && git push && git push --tags"
   },
   "keywords": [],
-  "author": "",
+  "author": "Hardy",
+  "homepage": "https://github.com/jkoor/obsidian-kanban",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkoor/obsidian-kanban.git"
+  },
   "license": "MIT",
   "devDependencies": {
     "@codemirror/commands": "^6.0.0",
