@@ -20,7 +20,14 @@ export interface BaseFormat {
   reparseBoard(): Board;
 }
 
-export const completeString = `**${t('Complete')}**`;
+export const completeLabel = t('Complete');
+export const archiveLabel = t('Archive');
+
+// These labels were written into English and Simplified Chinese notes by older releases.
+export const completeLabels = new Set(['Complete', '完成']);
+export const archiveLabels = new Set(['Archive', '归档']);
+export const completeString = `**${completeLabel}**`;
+export const archiveHeading = `## ${archiveLabel}`;
 export const archiveString = '***';
 export const basicFrontmatter = ['---', '', `${frontmatterKey}: board`, '', '---', '', ''].join(
   '\n'

@@ -23,6 +23,7 @@ const en = {
   'Open board settings': 'Open board settings',
   'Archive completed cards': 'Archive completed cards',
   'Something went wrong': 'Something went wrong',
+  'Error details': 'Error details',
   'You may wish to open as markdown and inspect or edit the file.':
     'You may wish to open as markdown and inspect or edit the file.',
   'Are you sure you want to archive all completed cards on this board?':
@@ -33,6 +34,8 @@ const en = {
   Archive: 'Archive',
   'Invalid Kanban file: problems parsing frontmatter':
     'Invalid Kanban file: problems parsing frontmatter',
+  'Invalid Kanban file: problems parsing board settings':
+    'Invalid Kanban file: problems parsing board settings',
   "I don't know how to interpret this line:": "I don't know how to interpret this line:",
   Untitled: 'Untitled', // auto-created column
 
@@ -41,6 +44,9 @@ const en = {
     'Note: No template plugins are currently enabled.',
   default: 'default',
   'Search...': 'Search...',
+  'No results found': 'No results found',
+  'No choices to choose from': 'No choices to choose from',
+  'Press to select': 'Press to select',
 
   // Settings.ts
   'New line trigger': 'New line trigger',
@@ -161,6 +167,10 @@ const en = {
   'After now': 'After now',
   'Before now': 'Before now',
   'Between now and': 'Between now and',
+  Hours: 'Hours',
+  Days: 'Days',
+  Weeks: 'Weeks',
+  Months: 'Months',
   'Display date colors': 'Display date colors',
   'Set colors for dates displayed in cards based on the rules below.':
     'Set colors for dates displayed in cards based on the rules below.',

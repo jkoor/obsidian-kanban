@@ -17,14 +17,23 @@ import {
 } from 'src/components/types';
 import { laneTitleWithMaxItems } from 'src/helpers';
 import { defaultSort } from 'src/helpers/util';
-import { t } from 'src/lang/helpers';
 import { visit } from 'unist-util-visit';
 
-import { archiveString, completeString, settingsToCodeblock } from '../common';
+import {
+  archiveHeading,
+  archiveLabel,
+  archiveLabels,
+  archiveString,
+  completeLabel,
+  completeLabels,
+  completeString,
+  settingsToCodeblock,
+} from '../common';
 import { DateNode, FileNode, TimeNode, ValueNode } from '../extensions/types';
 import {
   ContentBoundary,
   getNextOfType,
+  getNextSibling,
   getNodeContentBoundary,
   getPrevSibling,
   getStringFromBoundary,
@@ -227,14 +236,35 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
   return itemData;
 }
 
-function isArchiveLane(child: Content, children: Content[], currentIndex: number) {
-  if (child.type !== 'heading' || toString(child, { includeImageAlt: false }) !== t('Archive')) {
-    return false;
-  }
+function isCompletionMarker(node: Content) {
+  if (node?.type !== 'paragraph' || node.children.length !== 1) return false;
 
-  const prev = getPrevSibling(children, currentIndex);
+  const [strong] = node.children;
+  if (strong.type !== 'strong' || strong.children.length !== 1) return false;
 
-  return prev && prev.type === 'thematicBreak';
+  const [label] = strong.children;
+  return label.type === 'text' && completeLabels.has(label.value);
+}
+
+function isTaskList(node: Content, md: string) {
+  return (
+    node?.type === 'list' &&
+    node.children.every((item) => {
+      if (typeof item.checked === 'boolean') return true;
+
+      // An empty card's bare checkbox token remains a plain paragraph in the AST.
+      const [paragraph] = item.children;
+      return (
+        item.children.length === 1 &&
+        paragraph.type === 'paragraph' &&
+        /^\[.\]$/.test(md.slice(paragraph.position.start.offset, paragraph.position.end.offset))
+      );
+    })
+  );
+}
+
+function isSettingsFooter(node: Content) {
+  return node?.type === 'paragraph' && toString(node).startsWith('%% kanban:settings');
 }
 
 export function astToUnhydratedBoard(
@@ -248,34 +278,42 @@ export function astToUnhydratedBoard(
   const archive: Item[] = [];
   root.children.forEach((child, index) => {
     if (child.type === 'heading') {
-      const isArchive = isArchiveLane(child, root.children, index);
       const headingBoundary = getNodeContentBoundary(child as Parent);
       const title = getStringFromBoundary(md, headingBoundary);
-
+      const next = getNextSibling(root.children, index);
       let shouldMarkItemsComplete = false;
+      let hasEmptyCompletionMarker = false;
 
-      const list = getNextOfType(root.children, index, 'list', (child) => {
-        if (child.type === 'heading') return false;
+      const list = getNextOfType(root.children, index, 'list', (node, nodeIndex) => {
+        if (node.type === 'heading' || isSettingsFooter(node)) return false;
 
-        if (child.type === 'paragraph') {
-          const childStr = toString(child);
-
-          if (childStr.startsWith('%% kanban:settings')) {
-            return false;
-          }
-
-          if (childStr === t('Complete')) {
+        if (!shouldMarkItemsComplete && node.type === 'paragraph') {
+          if (toString(node) === completeLabel) {
             shouldMarkItemsComplete = true;
-            return true;
+          } else if (isCompletionMarker(node)) {
+            const following = getNextSibling(root.children, nodeIndex);
+            shouldMarkItemsComplete = isTaskList(following, md);
+            hasEmptyCompletionMarker ||=
+              !following ||
+              following.type === 'heading' ||
+              following.type === 'thematicBreak' ||
+              isSettingsFooter(following);
           }
         }
 
         return true;
-      });
+      }) as List | null;
 
-      if (isArchive && list) {
+      shouldMarkItemsComplete ||= !list && hasEmptyCompletionMarker;
+
+      if (
+        list &&
+        getPrevSibling(root.children, index)?.type === 'thematicBreak' &&
+        (toString(child, { includeImageAlt: false }) === archiveLabel ||
+          (child.depth === 2 && archiveLabels.has(title) && next === list && isTaskList(list, md)))
+      ) {
         archive.push(
-          ...(list as List).children.map((listItem) => {
+          ...list.children.map((listItem) => {
             return {
               ...ItemTemplate,
               id: generateInstanceId(),
@@ -300,7 +338,7 @@ export function astToUnhydratedBoard(
       } else {
         lanes.push({
           ...LaneTemplate,
-          children: (list as List).children.map((listItem) => {
+          children: list.children.map((listItem) => {
             const data = listItemToItemData(stateManager, md, listItem);
             return {
               ...ItemTemplate,
@@ -429,7 +467,7 @@ function laneToMd(app: App, lane: Lane) {
 
 function archiveToMd(app: App, archive: Item[]) {
   if (archive.length) {
-    const lines: string[] = [archiveString, '', `## ${t('Archive')}`, ''];
+    const lines: string[] = [archiveString, '', archiveHeading, ''];
 
     archive.forEach((item) => {
       lines.push(itemToMd(app, item));

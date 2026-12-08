@@ -49,7 +49,7 @@ export function getNextOfType(
   children: Content[],
   currentIndex: number,
   type: string,
-  shouldContinue: (child: Content) => boolean = () => true
+  shouldContinue: (child: Content, index: number) => boolean = () => true
 ) {
   for (let i = currentIndex + 1, len = children.length; i < len; i++) {
     const child = children[i];
@@ -58,7 +58,7 @@ export function getNextOfType(
       return child;
     }
 
-    if (!shouldContinue(child)) {
+    if (!shouldContinue(child, i)) {
       return null;
     }
   }

@@ -139,6 +139,9 @@ export function createSearchSelect({
           placeholder: true,
           position: 'bottom' as 'auto',
           searchPlaceholderValue: t('Search...'),
+          noResultsText: t('No results found'),
+          noChoicesText: t('No choices to choose from'),
+          itemSelectText: t('Press to select'),
           searchEnabled: list.length > 10,
           choices: list,
         }).setChoiceByValue('');

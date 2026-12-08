@@ -50,13 +50,9 @@ const localeMap: { [k: string]: Partial<Lang> } = {
   zh: zhCN,
 };
 
-const lang = window.localStorage.getItem('language');
-const locale = localeMap[lang || 'en'];
+const lang = window.localStorage.getItem('language') || 'en';
+const locale = Object.prototype.hasOwnProperty.call(localeMap, lang) ? localeMap[lang] : en;
 
 export function t(str: keyof typeof en): string {
-  if (!locale) {
-    console.error('Error: kanban locale not found', lang);
-  }
-
-  return (locale && locale[str]) || en[str];
+  return locale[str] || en[str];
 }

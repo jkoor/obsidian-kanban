@@ -95,10 +95,10 @@ function Item({
                       });
                     }}
                   >
-                    <option value="hours">Hours</option>
-                    <option value="days">Days</option>
-                    <option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
+                    <option value="hours">{t('Hours')}</option>
+                    <option value="days">{t('Days')}</option>
+                    <option value="weeks">{t('Weeks')}</option>
+                    <option value="months">{t('Months')}</option>
                   </select>
                   <select
                     className="dropdown"

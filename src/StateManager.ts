@@ -327,7 +327,7 @@ export class StateManager {
       board = update(board, {
         data: {
           errors: {
-            $push: [{ description: e.toString(), stack: e.stack }],
+            $push: [{ description: e.message || e.toString(), stack: e.stack }],
           },
         },
       });
@@ -341,7 +341,7 @@ export class StateManager {
       update(this.state, {
         data: {
           errors: {
-            $push: [{ description: e.toString(), stack: e.stack }],
+            $push: [{ description: e.message || e.toString(), stack: e.stack }],
           },
         },
       }),

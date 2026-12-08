@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 001 | 恢复本地类型检查 | ✅ 已完成 | [001 恢复本地类型检查](../specs/001-restore-local-typecheck.md) |
 | 002 | 恢复 Windows lint 检查 | ✅ 已完成 | [002 恢复 Windows lint 检查](../specs/002-restore-windows-lint.md) |
-| 003 | 简体中文界面支持 | 📝 规格待确认 | [003 简体中文界面支持](../specs/003-simplified-chinese-i18n.md) |
+| 003 | 简体中文界面支持 | ✅ 已完成 | [003 简体中文界面支持](../specs/003-simplified-chinese-i18n.md) |
 | 004 | 更新看板默认图标 | ✅ 已完成 | — |
 
 ## 003 实施评估

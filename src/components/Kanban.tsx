@@ -188,15 +188,19 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   if (boardData.data.errors.length > 0) {
     return (
       <div>
-        <div>Error:</div>
-        {boardData.data.errors.map((e, i) => {
-          return (
-            <div key={i}>
-              <div>{e.description}</div>
-              <pre>{e.stack}</pre>
-            </div>
-          );
-        })}
+        <div>{t('Something went wrong')}</div>
+        <p>{t('You may wish to open as markdown and inspect or edit the file.')}</p>
+        <details>
+          <summary>{t('Error details')}</summary>
+          {boardData.data.errors.map((e, i) => {
+            return (
+              <div key={i}>
+                <div>{e.description}</div>
+                <pre>{e.stack}</pre>
+              </div>
+            );
+          })}
+        </details>
       </div>
     );
   }

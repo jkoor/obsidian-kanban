@@ -5,6 +5,7 @@ import { parseYaml } from 'obsidian';
 import { KanbanSettings, settingKeyLookup } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { getNormalizedPath } from 'src/helpers/renderMarkdown';
+import { t } from 'src/lang/helpers';
 
 import { frontmatterKey, getLinkedPageMetadata } from './common';
 import { blockidExtension, blockidFromMarkdown } from './extensions/blockid';
@@ -23,17 +24,25 @@ function extractFrontmatter(md: string) {
       if (md[i] === '-') {
         openDashCount++;
         continue;
-      } else {
-        throw new Error('Error parsing frontmatter');
       }
+      break;
     }
 
     if (frontmatterStart < 0) frontmatterStart = i;
 
     if (md[i] === '-' && /[\r\n]/.test(md[i - 1]) && md[i + 1] === '-' && md[i + 2] === '-') {
-      return parseYaml(md.slice(frontmatterStart, i - 1).trim());
+      try {
+        const data = parseYaml(md.slice(frontmatterStart, i - 1).trim());
+        if (data && typeof data === 'object') return data;
+      } catch (cause) {
+        throw Object.assign(new Error(t('Invalid Kanban file: problems parsing frontmatter')), {
+          cause,
+        });
+      }
+      break;
     }
   }
+  throw new Error(t('Invalid Kanban file: problems parsing frontmatter'));
 }
 
 function extractSettingsFooter(md: string) {
@@ -57,7 +66,13 @@ function extractSettingsFooter(md: string) {
     }
 
     if (md[i] === '`' && md[i - 1] === '`' && md[i - 2] === '`' && /[\r\n]/.test(md[i - 3])) {
-      return JSON.parse(md.slice(i + 1, settingsEnd).trim());
+      try {
+        return JSON.parse(md.slice(i + 1, settingsEnd).trim());
+      } catch (cause) {
+        throw Object.assign(new Error(t('Invalid Kanban file: problems parsing board settings')), {
+          cause,
+        });
+      }
     }
   }
 }

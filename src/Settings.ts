@@ -339,7 +339,7 @@ export class SettingsManager {
         const [value, globalValue] = this.getSetting('lane-width', local);
 
         text.inputEl.setAttr('type', 'number');
-        text.inputEl.placeholder = `${globalValue ? globalValue : '272'} (default)`;
+        text.inputEl.placeholder = `${globalValue ? globalValue : '272'} (${t('default')})`;
         text.inputEl.value = value ? value.toString() : '';
 
         text.onChange((val) => {
@@ -413,7 +413,7 @@ export class SettingsManager {
         const [value, globalValue] = this.getSetting('max-archive-size', local);
 
         text.inputEl.setAttr('type', 'number');
-        text.inputEl.placeholder = `${globalValue ? globalValue : '-1'} (default)`;
+        text.inputEl.placeholder = `${globalValue ? globalValue : '-1'} (${t('default')})`;
         text.inputEl.value = value ? value.toString() : '';
 
         text.onChange((val) => {
@@ -1052,7 +1052,7 @@ export class SettingsManager {
       .addText((text) => {
         const [value, globalValue] = this.getSetting('archive-date-separator', local);
 
-        text.inputEl.placeholder = globalValue ? `${globalValue} (default)` : '';
+        text.inputEl.placeholder = globalValue ? `${globalValue} (${t('default')})` : '';
         text.inputEl.value = value ? (value as string) : '';
 
         text.onChange((val) => {

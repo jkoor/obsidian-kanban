@@ -36,7 +36,7 @@ export function getDefaultLocale(stateManager?: StateManager) {
   const firstDayOfWeek = stateManager?.getSetting('date-picker-week-start');
   const curLocale = locale || localeMap.en;
 
-  if (firstDayOfWeek) {
+  if (typeof firstDayOfWeek === 'number') {
     return {
       ...curLocale,
       firstDayOfWeek,

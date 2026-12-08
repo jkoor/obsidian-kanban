@@ -51,6 +51,11 @@ export const Mandarin: CustomLocale = {
   weekAbbreviation: '周',
   scrollTitle: '滚动切换',
   toggleTitle: '点击切换 12/24 小时时制',
+  amPM: ['上午', '下午'],
+  yearAriaLabel: '年份',
+  monthAriaLabel: '月份',
+  hourAriaLabel: '小时',
+  minuteAriaLabel: '分钟',
 };
 
 fp.l10ns.zh = Mandarin;
