@@ -1,3 +1,5 @@
+import * as obsidian from 'obsidian';
+
 import ar from './locale/ar';
 import cz from './locale/cz';
 import da from './locale/da';
@@ -50,7 +52,9 @@ const localeMap: { [k: string]: Partial<Lang> } = {
   zh: zhCN,
 };
 
-const lang = window.localStorage.getItem('language') || 'en';
+// getLanguage was added in Obsidian 1.8.7. Older hosts use the stored language.
+const { getLanguage } = obsidian as typeof obsidian & { getLanguage?: () => string };
+const lang = getLanguage?.() || window.localStorage.getItem('language') || 'en';
 const locale = Object.prototype.hasOwnProperty.call(localeMap, lang) ? localeMap[lang] : en;
 
 export function t(str: keyof typeof en): string {

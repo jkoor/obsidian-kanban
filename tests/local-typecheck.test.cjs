@@ -74,11 +74,12 @@ const { outputFiles } = buildSync({
 
 const load = compileFunction(outputFiles[0].text, ['require', 'module', 'window', 'activeWindow']);
 
-function loadKanban(language = null) {
+function loadKanban(language = null, appLanguage) {
   const bundle = { exports: {} };
+  const host = appLanguage === undefined ? obsidian : { ...obsidian, getLanguage: () => appLanguage };
   load(
     (name) => {
-      if (name === 'obsidian') return obsidian;
+      if (name === 'obsidian') return host;
       if (name === 'choices.js') return class {};
       return require(name);
     },
@@ -238,6 +239,13 @@ test('selects the host language and falls back to English for unknown languages 
   assert.equal(loadKanban('fr').t('Hours'), 'Hours');
   assert.equal(loadKanban('missing-locale').t('Board view'), en['Board view']);
   assert.equal(defaultKanban.t('Board view'), en['Board view']);
+});
+
+test('localizes Kanban settings when Obsidian derives its language from the system', () => {
+  const { t } = loadKanban(null, 'zh');
+  assert.equal(t('Kanban Plugin'), '看板插件');
+  assert.equal(t('Display card checkbox'), '展示卡片复选框');
+  assert.equal(loadKanban('zh', 'en').t('Kanban Plugin'), 'Kanban Plugin');
 });
 
 test('localizes the Simplified Chinese date picker and honors the configured start of the week', () => {

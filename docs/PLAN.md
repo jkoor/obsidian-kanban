@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 001 | 恢复本地类型检查 | ✅ 已完成 | [001 恢复本地类型检查](../specs/001-restore-local-typecheck.md) |
 | 002 | 恢复 Windows lint 检查 | ✅ 已完成 | [002 恢复 Windows lint 检查](../specs/002-restore-windows-lint.md) |
-| 003 | 简体中文界面支持 | ✅ 已完成 | [003 简体中文界面支持](../specs/003-simplified-chinese-i18n.md) |
+| 003 | 简体中文界面支持 | ✅ 已完成，设置页语言回退修复通过独立库实测 | [003 简体中文界面支持](../specs/003-simplified-chinese-i18n.md) |
 | 004 | 更新看板默认图标 | ✅ 已完成 | — |
 | 005 | 整理项目文件并更新至 2.1.0 | ✅ 已完成 | [005 更新项目信息与版本](../specs/005-update-project-metadata.md) |
 
