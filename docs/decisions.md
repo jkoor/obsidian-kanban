@@ -29,3 +29,15 @@
 001 宿主入口使用 `KanbanPlugin.app`，视图和解析路径从现有视图或 `StateManager` 取得同一个宿主实例。Obsidian 将全局 `app` 留作调试用途，因此排除补全局声明。放宽 TypeScript 检查会掩盖未验证的工作区文件路径，也不采用。 [规格](../specs/001-restore-local-typecheck.md) · [Obsidian 插件指南](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines#Avoid+using+global+app+instance)
 
 宿主为插件提供新的受支持实例入口，或为工作区视图公开稳定的文件路径类型时，重议对应的实例获取或路径检查。
+
+## #6 由 Git 统一 TypeScript 检出行尾（2026-12-08）
+
+Git 对 `src` 下的 `.ts` 和 `.tsx` 使用 LF，与 ESLint 和 Prettier 的行尾要求一致。依赖个人 Git 设置会使检查结果因机器而异，关闭 ESLint 行尾规则会失去对工作树中 CRLF 的检测。 [规格](../specs/002-restore-windows-lint.md) · [Git 属性](../.gitattributes)
+
+项目统一调整受检文件的行尾要求时，同步重议 Git、ESLint 和 Prettier 的配置。
+
+## #7 为 ESLint 使用独立的 TypeScript 项目（2026-12-08）
+
+`tsconfig.eslint.json` 继承原有编译选项并递归收录 TypeScript 源文件。扩大 `tsconfig.json` 的范围会改变本地类型检查的输入，忽略原来解析失败的文件会降低 lint 覆盖率。 [规格](../specs/002-restore-windows-lint.md) · [ESLint 项目配置](../tsconfig.eslint.json)
+
+类型检查和 lint 的文件范围统一，或 ESLint 更换类型信息的获取方式时，重议这个独立配置。
