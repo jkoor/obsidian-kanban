@@ -41,7 +41,64 @@ const obsidian = {
   Modal: class {},
   Plugin: class {},
   PluginSettingTab: class {},
+  Setting: class {
+    constructor(content) {
+      this.rows = content.rows;
+    }
+
+    setName(name) {
+      this.row = this.rows.get(name);
+      return this;
+    }
+
+    setDesc() {
+      return this;
+    }
+
+    then(build) {
+      if (this.row) build(this);
+      return this;
+    }
+
+    addToggle(build) {
+      if (this.row) {
+        this.row.toggle = {
+          setValue(value) {
+            this.value = value;
+            return this;
+          },
+          onChange() {},
+        };
+        build(this.row.toggle);
+      }
+      return this;
+    }
+
+    addExtraButton(build) {
+      if (this.row) {
+        this.row.reset = {
+          setIcon(icon) {
+            this.icon = icon;
+            return this;
+          },
+          setTooltip(tooltip) {
+            this.tooltip = tooltip;
+            return this;
+          },
+          onClick(click) {
+            this.click = click;
+          },
+        };
+        build(this.row.reset);
+      }
+      return this;
+    }
+
+    addDropdown() {}
+    addText() {}
+  },
   TextFileView: class {},
+  Vault: { recurseChildren() {} },
   WorkspaceLeaf,
   moment,
   parseYaml: yaml.load,
@@ -138,6 +195,65 @@ test('submits outside clicks in the editor document and ignores editor controls'
 
 test('uses the square Kanban icon for the board view', () => {
   assert.equal(KanbanView.prototype.getIcon(), 'lucide-square-kanban');
+});
+
+test('resets the waterfall and completion date toggles in both settings pages', () => {
+  const { en, SettingsManager } = defaultKanban;
+  const labels = {
+    'record-card-completion-date': en['Record card completion date'],
+    'wrap-lanes': en['Wrap lists'],
+  };
+  const rows = new Map();
+  const plugin = {
+    app: {
+      internalPlugins: { plugins: { templates: {} } },
+      plugins: { plugins: {}, enabledPlugins: new Set() },
+      vault: { getRoot() {} },
+    },
+    settings: { 'record-card-completion-date': true, 'wrap-lanes': true },
+  };
+  const content = {
+    rows,
+    createEl() {},
+    win: { clearTimeout() {}, setTimeout() {} },
+  };
+
+  function render(settings, local) {
+    let saved = settings;
+    const manager = new SettingsManager(
+      plugin,
+      { onSettingsChange: (apply) => (saved = apply(saved)) },
+      settings
+    );
+    for (const label of Object.values(labels)) rows.set(label, {});
+    manager.constructUI(content, '', local);
+    return () => {
+      manager.flushSettingsUpdates();
+      return saved;
+    };
+  }
+
+  for (const [key, label] of Object.entries(labels)) {
+    const saveGlobal = render({ [key]: true, 'lane-width': 220 }, false);
+    const globalRow = rows.get(label);
+    assert.equal(globalRow.toggle.value, true);
+    assert.equal(globalRow.reset?.icon, 'lucide-rotate-ccw', `Global reset for ${label}`);
+    assert.equal(globalRow.reset.tooltip, 'Reset to default');
+    globalRow.reset.click();
+    assert.equal(globalRow.toggle.value, false);
+    assert.deepEqual(saveGlobal(), { 'lane-width': 220 });
+
+    const saveLocal = render({ [key]: false }, true);
+    const localRow = rows.get(label);
+    assert.equal(localRow.toggle.value, false);
+    localRow.reset.click();
+    assert.equal(localRow.toggle.value, true);
+    assert.deepEqual(saveLocal(), {});
+    assert.equal(plugin.settings[key], true);
+
+    render({}, true);
+    assert.equal(rows.get(label).toggle.value, true);
+  }
 });
 
 test('restores a workspace leaf as Kanban only for a valid board path', async (t) => {

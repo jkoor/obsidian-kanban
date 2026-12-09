@@ -266,26 +266,24 @@ export class SettingsManager {
       .setName(t('Record card completion date'))
       .setDesc(t('Set the card date to today when you check it. Unchecking removes the card date.'));
     let completionDateToggle: ToggleComponent;
-    completionDateSetting.addToggle((toggle) => {
-      completionDateToggle = toggle;
-      const [value, globalValue] = this.getSetting('record-card-completion-date', local);
-      toggle.setValue((value ?? globalValue) === true).onChange((enabled) => {
-        this.applySettingsUpdate({ 'record-card-completion-date': { $set: enabled } });
-      });
-    });
-    if (local) {
-      completionDateSetting.addExtraButton((button) =>
+    completionDateSetting
+      .addToggle((toggle) => {
+        completionDateToggle = toggle;
+        const [value, globalValue] = this.getSetting('record-card-completion-date', local);
+        toggle.setValue((value ?? globalValue) === true).onChange((enabled) => {
+          this.applySettingsUpdate({ 'record-card-completion-date': { $set: enabled } });
+        });
+      })
+      .addExtraButton((button) =>
         button
           .setIcon('lucide-rotate-ccw')
           .setTooltip(t('Reset to default'))
           .onClick(() => {
-            completionDateToggle.setValue(
-              this.plugin.settings['record-card-completion-date'] === true
-            );
+            const [, globalValue] = this.getSetting('record-card-completion-date', local);
+            completionDateToggle.setValue(globalValue === true);
             this.applySettingsUpdate({ $unset: ['record-card-completion-date'] });
           })
       );
-    }
 
     new Setting(contentEl)
       .setName(t('New line trigger'))
@@ -376,24 +374,24 @@ export class SettingsManager {
       .setName(t('Wrap lists'))
       .setDesc(t('Stack lists independently in a masonry layout and scroll vertically.'));
     let wrapToggle: ToggleComponent;
-    wrapSetting.addToggle((toggle) => {
-      wrapToggle = toggle;
-      const [value, globalValue] = this.getSetting('wrap-lanes', local);
-      toggle.setValue((value ?? globalValue) === true).onChange((value) => {
-        this.applySettingsUpdate({ 'wrap-lanes': { $set: value } });
-      });
-    });
-    if (local) {
-      wrapSetting.addExtraButton((button) =>
+    wrapSetting
+      .addToggle((toggle) => {
+        wrapToggle = toggle;
+        const [value, globalValue] = this.getSetting('wrap-lanes', local);
+        toggle.setValue((value ?? globalValue) === true).onChange((enabled) => {
+          this.applySettingsUpdate({ 'wrap-lanes': { $set: enabled } });
+        });
+      })
+      .addExtraButton((button) =>
         button
           .setIcon('lucide-rotate-ccw')
           .setTooltip(t('Reset to default'))
           .onClick(() => {
-            wrapToggle.setValue(this.plugin.settings['wrap-lanes'] === true);
+            const [, globalValue] = this.getSetting('wrap-lanes', local);
+            wrapToggle.setValue(globalValue === true);
             this.applySettingsUpdate({ $unset: ['wrap-lanes'] });
           })
       );
-    }
 
     new Setting(contentEl)
       .setName(t('List width'))
