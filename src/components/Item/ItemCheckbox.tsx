@@ -1,9 +1,7 @@
-import update from 'immutability-helper';
 import { memo, useCallback, useEffect, useState } from 'preact/compat';
 import { StateManager } from 'src/StateManager';
 import { Path } from 'src/dnd/types';
 import { t } from 'src/lang/helpers';
-import { getTaskStatusDone, toggleTask } from 'src/parsers/helpers/inlineMetadata';
 
 import { BoardModifiers } from '../../helpers/boardModifiers';
 import { Icon } from '../Icon/Icon';
@@ -31,33 +29,8 @@ export const ItemCheckbox = memo(function ItemCheckbox({
   const [isHoveringCheckbox, setIsHoveringCheckbox] = useState(false);
 
   const onCheckboxChange = useCallback(() => {
-    const { app, file } = stateManager;
-    const updates = toggleTask(app, item, file);
-    if (updates) {
-      const [itemStrings, checkChars, thisIndex] = updates;
-      const replacements: Item[] = itemStrings.map((str, i) => {
-        const next = stateManager.getNewItem(str, checkChars[i]);
-        if (i === thisIndex) next.id = item.id;
-        return next;
-      });
-
-      boardModifiers.replaceItem(path, replacements);
-    } else {
-      boardModifiers.updateItem(
-        path,
-        update(item, {
-          data: {
-            checkChar: {
-              $apply: (v) => {
-                return v === ' ' ? getTaskStatusDone(app) : ' ';
-              },
-            },
-            $toggle: ['checked'],
-          },
-        })
-      );
-    }
-  }, [item, stateManager, boardModifiers, ...path]);
+    boardModifiers.toggleItemCompletion(path, item.id);
+  }, [item.id, boardModifiers, ...path]);
 
   useEffect(() => {
     if (isHoveringCheckbox) {

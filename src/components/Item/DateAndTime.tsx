@@ -86,7 +86,7 @@ export function DateAndTime({
   const dateDisplayStr = targetDate.format(dateDisplayFormat);
   const timeDisplayStr = !hasTime ? null : targetDate.format(timeFormat);
 
-  const datePath = dateStr ? getLinkpath(dateStr) : null;
+  const datePath = item.data.metadata.datePath ?? getLinkpath(dateStr);
   const isResolved = dateStr
     ? stateManager.app.metadataCache.getFirstLinkpathDest(datePath, filePath)
     : null;

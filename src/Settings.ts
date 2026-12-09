@@ -76,6 +76,7 @@ export interface KanbanSettings {
   'new-line-trigger'?: 'enter' | 'shift-enter';
   'new-note-folder'?: string;
   'new-note-template'?: string;
+  'record-card-completion-date'?: boolean;
   'show-add-list'?: boolean;
   'show-archive-all'?: boolean;
   'show-board-settings'?: boolean;
@@ -125,6 +126,7 @@ export const settingKeyLookup: Set<keyof KanbanSettings> = new Set([
   'new-line-trigger',
   'new-note-folder',
   'new-note-template',
+  'record-card-completion-date',
   'show-add-list',
   'show-archive-all',
   'show-board-settings',
@@ -259,6 +261,31 @@ export class SettingsManager {
               });
           });
       });
+
+    const completionDateSetting = new Setting(contentEl)
+      .setName(t('Record card completion date'))
+      .setDesc(t('Set the card date to today when you check it. Unchecking removes the card date.'));
+    let completionDateToggle: ToggleComponent;
+    completionDateSetting.addToggle((toggle) => {
+      completionDateToggle = toggle;
+      const [value, globalValue] = this.getSetting('record-card-completion-date', local);
+      toggle.setValue((value ?? globalValue) === true).onChange((enabled) => {
+        this.applySettingsUpdate({ 'record-card-completion-date': { $set: enabled } });
+      });
+    });
+    if (local) {
+      completionDateSetting.addExtraButton((button) =>
+        button
+          .setIcon('lucide-rotate-ccw')
+          .setTooltip(t('Reset to default'))
+          .onClick(() => {
+            completionDateToggle.setValue(
+              this.plugin.settings['record-card-completion-date'] === true
+            );
+            this.applySettingsUpdate({ $unset: ['record-card-completion-date'] });
+          })
+      );
+    }
 
     new Setting(contentEl)
       .setName(t('New line trigger'))

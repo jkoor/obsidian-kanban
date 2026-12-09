@@ -80,6 +80,9 @@ const lang: Lang = {
     '可在 Markdown 视图中查看归档卡片。达到上限后将删除最早归档的卡片。设为 -1 表示不限数量。',
   'Display card checkbox': '展示卡片复选框',
   'When toggled, a checkbox will be displayed with each card': '打开时，复选框会出现在每张卡片上',
+  'Record card completion date': '勾选完成时记录日期',
+  'Set the card date to today when you check it. Unchecking removes the card date.':
+    '勾选卡片时将卡片日期设为今天，取消勾选时删除卡片日期。',
   'Reset to default': '还原初始设置',
   'Date & Time': '日期和时间',
   'Date trigger': '日期触发字符',

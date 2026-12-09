@@ -63,21 +63,20 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
 
   const startNode = item.children.first();
   const endNode = item.children.last();
+  const startBoundary = startNode?.type === 'paragraph' ? getNodeContentBoundary(startNode) : null;
+  const endBoundary = endNode?.type === 'paragraph' ? getNodeContentBoundary(endNode) : null;
 
-  const start =
-    startNode.type === 'paragraph'
-      ? getNodeContentBoundary(startNode).start
-      : startNode.position.start.offset;
-  const end =
-    endNode.type === 'paragraph'
-      ? getNodeContentBoundary(endNode).end
-      : endNode.position.end.offset;
+  const start = startBoundary?.start ?? startNode?.position.start.offset ?? item.position.end.offset;
+  const end = endBoundary?.end ?? endNode?.position.end.offset ?? start;
   const itemBoundary: ContentBoundary = { start, end };
 
   let itemContent = getStringFromBoundary(md, itemBoundary);
 
   // Handle empty task
-  if (itemContent === '[' + (item.checked ? item.checkChar : ' ') + ']') {
+  if (
+    (startNode?.type === 'paragraph' && !startNode.children.length) ||
+    itemContent === '[' + (item.checked ? item.checkChar : ' ') + ']'
+  ) {
     itemContent = '';
   }
 
@@ -151,12 +150,19 @@ export function listItemToItemData(stateManager: StateManager, md: string, item:
         return true;
       }
 
-      if (genericNode.type === 'date' || genericNode.type === 'dateLink') {
+      if (
+        genericNode.type === 'date' ||
+        genericNode.type === 'dateLink' ||
+        (genericNode.type === 'link' && (genericNode as DateNode).date)
+      ) {
         itemData.metadata.dateStr = (genericNode as DateNode).date;
+        itemData.metadata.datePath = (genericNode as DateNode).datePath;
 
         if (moveDates) {
+          const triggerLength =
+            genericNode.type === 'link' ? stateManager.getSetting('date-trigger').length : 0;
           title = markRangeForDeletion(title, {
-            start: node.position.start.offset - itemBoundary.start,
+            start: node.position.start.offset - itemBoundary.start - triggerLength,
             end: node.position.end.offset - itemBoundary.start,
           });
         }

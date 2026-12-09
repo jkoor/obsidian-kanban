@@ -76,10 +76,8 @@ function spaceThenNonSpace(effects: Effects, ok: State, nok: State) {
   function after(code: number) {
     const tail = self.events[self.events.length - 1];
 
-    return tail &&
-      tail[1].type === types.whitespace &&
-      code !== codes.eof &&
-      !markdownLineEndingOrSpace(code)
+    return code === codes.eof ||
+      (tail && tail[1].type === types.whitespace && !markdownLineEndingOrSpace(code))
       ? ok(code)
       : nok(code);
   }

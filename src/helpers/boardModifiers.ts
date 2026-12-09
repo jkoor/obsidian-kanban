@@ -13,15 +13,18 @@ import {
   updateEntity,
   updateParentEntity,
 } from 'src/dnd/util/data';
+import { getTaskStatusDone, toggleTask } from 'src/parsers/helpers/inlineMetadata';
 
 import { generateInstanceId } from '../components/helpers';
 import { Board, DataTypes, Item, Lane } from '../components/types';
+import { changeCardDate } from './cardDate';
 
 export interface BoardModifiers {
   appendItems: (path: Path, items: Item[]) => void;
   prependItems: (path: Path, items: Item[]) => void;
   insertItems: (path: Path, items: Item[]) => void;
-  replaceItem: (path: Path, items: Item[]) => void;
+  toggleItemCompletion: (path: Path, itemId: Item['id']) => void;
+  updateItemDate: (path: Path, itemId: Item['id'], date?: moment.Moment) => void;
   splitItem: (path: Path, items: Item[]) => void;
   moveItemToTop: (path: Path) => void;
   moveItemToBottom: (path: Path) => void;
@@ -67,10 +70,46 @@ export function getBoardModifiers(view: KanbanView, stateManager: StateManager):
       stateManager.setState((boardData) => insertEntity(boardData, path, items));
     },
 
-    replaceItem: (path: Path, items: Item[]) => {
-      stateManager.setState((boardData) =>
-        insertEntity(removeEntity(boardData, path), path, items)
-      );
+    toggleItemCompletion: (path, itemId) => {
+      const { app, file } = stateManager;
+      stateManager.setState((boardData) => {
+        const entity = getEntityFromPath(boardData, path);
+        if (entity.type !== DataTypes.Item || entity.id !== itemId) return boardData;
+
+        const item = entity as Item;
+        const recordDate = stateManager.getSetting('record-card-completion-date') === true;
+        if (!recordDate) {
+          const tasksUpdate = toggleTask(app, item, file);
+          if (tasksUpdate) {
+            const [titles, checkChars, originalIndex] = tasksUpdate;
+            const replacements = titles.map((title, i) => {
+              const next = stateManager.getNewItem(title, checkChars[i]);
+              if (i === originalIndex) {
+                next.id = item.id;
+              }
+              return next;
+            });
+            return insertEntity(removeEntity(boardData, path), path, replacements);
+          }
+        }
+
+        const checked = !item.data.checked;
+        const checkChar = item.data.checkChar === ' ' ? getTaskStatusDone(app) : ' ';
+        const next = update(item, { data: { $merge: { checked, checkChar } } });
+        const updated = recordDate
+          ? changeCardDate(stateManager, next, checked ? moment() : undefined)
+          : next;
+        return updateEntity(boardData, path, { $set: updated });
+      });
+    },
+
+    updateItemDate: (path, itemId, date) => {
+      stateManager.setState((boardData) => {
+        const entity = getEntityFromPath(boardData, path);
+        if (entity.type !== DataTypes.Item || entity.id !== itemId) return boardData;
+        const item = changeCardDate(stateManager, entity as Item, date);
+        return updateEntity(boardData, path, { $set: item });
+      });
     },
 
     splitItem: (path: Path, items: Item[]) => {

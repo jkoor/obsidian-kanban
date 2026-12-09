@@ -7,6 +7,14 @@ export interface FileAccessor {
   stats?: Stat;
 }
 
+export function decodeLinkPath(path: string) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 export function markRangeForDeletion(str: string, range: { start: number; end: number }): string {
   const len = str.length;
 

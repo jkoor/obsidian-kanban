@@ -1,7 +1,7 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
 import { frontmatter } from 'micromark-extension-frontmatter';
-import { parseYaml } from 'obsidian';
+import { moment, parseYaml } from 'obsidian';
 import { KanbanSettings, settingKeyLookup } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { getNormalizedPath } from 'src/helpers/renderMarkdown';
@@ -13,7 +13,7 @@ import { genericWrappedExtension, genericWrappedFromMarkdown } from './extension
 import { internalMarkdownLinks } from './extensions/internalMarkdownLink';
 import { tagExtension, tagFromMarkdown } from './extensions/tag';
 import { gfmTaskListItem, gfmTaskListItemFromMarkdown } from './extensions/taskList';
-import { FileAccessor } from './helpers/parser';
+import { FileAccessor, decodeLinkPath } from './helpers/parser';
 
 function extractFrontmatter(md: string) {
   let frontmatterStart = -1;
@@ -90,7 +90,7 @@ function getExtensions(stateManager: StateManager) {
   ];
 }
 
-function getMdastExtensions(stateManager: StateManager) {
+function getMdastExtensions(stateManager: StateManager, md: string) {
   return [
     gfmTaskListItemFromMarkdown,
     genericWrappedFromMarkdown('date', (text, node) => {
@@ -143,26 +143,43 @@ function getMdastExtensions(stateManager: StateManager) {
         node.fileMetadataOrder = metadata.fileMetadataOrder;
       }
     }),
-    internalMarkdownLinks((node, isEmbed) => {
-      if (!node.url || /:\/\//.test(node.url) || !/.md$/.test(node.url)) {
+    internalMarkdownLinks((node, isEmbed, offset) => {
+      if (!node.url || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(node.url) || !/\.md$/.test(node.url)) {
         return;
       }
 
-      const file = stateManager.app.metadataCache.getFirstLinkpathDest(
-        decodeURIComponent(node.url),
-        stateManager.file.path
-      );
+      const trigger = stateManager.getSetting('date-trigger');
+      const triggerStart = offset - trigger.length;
+      const label =
+        node.children?.length === 1 && node.children[0].type === 'text'
+          ? node.children[0].value
+          : undefined;
+      if (
+        !isEmbed &&
+        triggerStart >= 0 &&
+        md.slice(triggerStart, offset) === trigger &&
+        (triggerStart === 0 || /\s/.test(md[triggerStart - 1])) &&
+        label &&
+        moment(label, stateManager.getSetting('date-format'), true).isValid()
+      ) {
+        node.date = label;
+        node.datePath = decodeLinkPath(node.url);
+        return;
+      }
+
+      const target = decodeLinkPath(node.url);
+      const file = stateManager.app.metadataCache.getFirstLinkpathDest(target, stateManager.file.path);
 
       if (isEmbed) {
         node.type = 'embedLink';
         node.fileAccessor = {
-          target: decodeURIComponent(node.url),
+          target,
           isEmbed: true,
           stats: file.stat,
         } as FileAccessor;
       } else {
         node.fileAccessor = {
-          target: decodeURIComponent(node.url),
+          target,
           isEmbed: false,
         } as FileAccessor;
 
@@ -204,7 +221,7 @@ export function parseMarkdown(stateManager: StateManager, md: string) {
     frontmatter: fileFrontmatter,
     ast: fromMarkdown(md, {
       extensions: [frontmatter(['yaml']), ...getExtensions(stateManager)],
-      mdastExtensions: [frontmatterFromMarkdown(['yaml']), ...getMdastExtensions(stateManager)],
+      mdastExtensions: [frontmatterFromMarkdown(['yaml']), ...getMdastExtensions(stateManager, md)],
     }),
   };
 }
@@ -212,6 +229,6 @@ export function parseMarkdown(stateManager: StateManager, md: string) {
 export function parseFragment(stateManager: StateManager, md: string) {
   return fromMarkdown(md, {
     extensions: getExtensions(stateManager),
-    mdastExtensions: getMdastExtensions(stateManager),
+    mdastExtensions: getMdastExtensions(stateManager, md),
   });
 }

@@ -9,6 +9,7 @@ export interface ValueNode extends Parent {
 
 export interface DateNode extends ValueNode {
   date: string;
+  datePath?: string;
 }
 
 export interface TimeNode extends ValueNode {

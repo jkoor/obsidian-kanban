@@ -85,6 +85,9 @@ const en = {
   'Display card checkbox': 'Display card checkbox',
   'When toggled, a checkbox will be displayed with each card':
     'When toggled, a checkbox will be displayed with each card',
+  'Record card completion date': 'Record card completion date',
+  'Set the card date to today when you check it. Unchecking removes the card date.':
+    'Set the card date to today when you check it. Unchecking removes the card date.',
   'Reset to default': 'Reset to default',
   'Date & Time': 'Date & Time',
   'Date trigger': 'Date trigger',

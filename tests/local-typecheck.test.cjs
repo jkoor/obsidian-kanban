@@ -62,6 +62,8 @@ const { outputFiles } = buildSync({
       export { DragManager } from './src/dnd/managers/DragManager';
       export { getLaneInsertion } from './src/dnd/util/hitbox';
       export { moveEntity } from './src/dnd/util/data';
+      export { getBoardModifiers } from './src/helpers/boardModifiers';
+      export { constructMenuDatePickerOnChange } from './src/components/Item/helpers';
       export { t } from './src/lang/helpers';
       export { default as en } from './src/lang/locale/en';
       export { default as zhCN } from './src/lang/locale/zh-cn';
@@ -175,11 +177,12 @@ test('restores a workspace leaf as Kanban only for a valid board path', async (t
   assert.deepEqual(lookups, ['Board.md', 'Plain.md']);
 });
 
-async function openBoard(data, useTab, kanban = defaultKanban) {
+async function openBoard(data, useTab, kanban = defaultKanban, globalSettings = {}) {
   const { KanbanView, StateManager } = kanban;
   const writes = [];
   const app = {
     internalPlugins: { plugins: {} },
+    metadataCache: { getFirstLinkpathDest: () => null },
     plugins: { enabledPlugins: new Set(), plugins: {} },
     vault: {
       getConfig(key) {
@@ -207,7 +210,7 @@ async function openBoard(data, useTab, kanban = defaultKanban) {
     view,
     data,
     () => {},
-    () => ({})
+    () => globalSettings
   );
   await ready;
   return { manager, view, writes };
@@ -343,9 +346,113 @@ test('keeps the original note when the settings footer fails to parse', async (t
   const { manager, view, writes } = await openBoard(source, false);
   assert.equal(log.mock.callCount(), 1);
   assert.equal(manager.hasError(), true);
+  defaultKanban.getBoardModifiers(view, manager).toggleItemCompletion([0, 0], 'unavailable');
   manager.saveToDisk();
   assert.deepEqual(writes, []);
   assert.equal(view.getViewData(), source);
+});
+
+test('uses the same date field and Markdown for menu actions and completion shortcuts', async (t) => {
+  const { constructMenuDatePickerOnChange, getBoardModifiers } = defaultKanban;
+  const setting = 'record-card-completion-date';
+  const source = '---\nkanban-plugin: board\n---\n\n## Todo\n\n' +
+    '- [ ] Draft @{2026-12-12} @@{16:00} ^draft\n    More [[Other]]\n' +
+    '- [x] Draft @{2026-12-12} @@{16:00} ^second\n    More [[Other]]\n';
+  const { manager, view, writes } = await openBoard(source, false, defaultKanban, { [setting]: true });
+  const modifiers = getBoardModifiers(view, manager);
+  const items = () => manager.state.children[0].children;
+  const ids = items().map(({ id }) => id);
+  let day = 9;
+  t.mock.method(moment, 'now', () => new Date(2026, 11, day, 14, 10).getTime());
+
+  modifiers.toggleItemCompletion([0, 0], ids[0]);
+  assert.equal(writes.length, 1);
+  constructMenuDatePickerOnChange({ boardModifiers: modifiers, item: items()[1], path: [0, 1] })([
+    new Date(2026, 11, 9),
+  ]);
+  assert.equal(items()[0].data.titleRaw, items()[1].data.titleRaw);
+  assert.equal(items()[0].data.title.replace(' ^draft', ''), items()[1].data.title.replace(' ^second', ''));
+  assert.equal(items()[0].data.metadata.dateStr, '2026-12-09');
+  assert.equal(items()[0].data.metadata.timeStr, '16:00');
+
+  constructMenuDatePickerOnChange({ boardModifiers: modifiers, item: items()[0], path: [0, 0] })([
+    new Date(2026, 11, 13),
+  ]);
+  assert.equal(items()[0].data.metadata.dateStr, '2026-12-13');
+  modifiers.toggleItemCompletion([0, 0], ids[0]);
+  modifiers.updateItemDate([0, 1], ids[1]);
+  assert.equal(items()[0].data.titleRaw, items()[1].data.titleRaw);
+  assert.equal(items()[0].data.metadata.dateStr, undefined);
+  assert.equal(items()[0].data.metadata.timeStr, '16:00');
+
+  day = 10;
+  modifiers.toggleItemCompletion([0, 0], ids[0]);
+  assert.equal(items()[0].data.metadata.dateStr, '2026-12-10');
+  assert.equal(items()[0].data.titleRaw.match(/(?<!@)@\{/g).length, 1);
+  const { manager: reopened } = await openBoard(writes.at(-1), false);
+  const saved = reopened.state.children[0].children[0];
+  assert.equal(saved.data.blockId, 'draft');
+  assert.equal(saved.data.titleRaw, items()[0].data.titleRaw);
+  assert.equal(saved.data.metadata.dateStr, '2026-12-10');
+
+  manager.setState((board) => ({
+    ...board,
+    data: { ...board.data, settings: { ...board.data.settings, [setting]: false } },
+  }));
+  modifiers.toggleItemCompletion([0, 0], ids[0]);
+  assert.equal(items()[0].data.metadata.dateStr, '2026-12-10');
+  const { manager: override } = await openBoard(writes.at(-1), false, defaultKanban, { [setting]: true });
+  assert.equal(override.getSetting(setting), false);
+});
+
+test('sets and clears dates without altering date-like text in code or normal links', async () => {
+  const { getBoardModifiers } = defaultKanban;
+  const source = '---\nkanban-plugin: board\n---\n\n## Todo\n\n' +
+    '- [ ] Draft `@{2026-12-08}` [[Manual]] @[[2026-12-12]]\n    Details\n' +
+    '- [ ] Date in Markdown @[2026-12-12](Journal/2026-12-12.md) [[Manual]]\n' +
+    '- [ ] Draft \\@[2026-12-12](Journal/2026-12-12.md) &#64;[2026-12-12](Journal/2026-12-12.md)\n' +
+    '- [ ] Read @[2026-12-12](https://example.org/history/2026-12-12.md)\n' +
+    '- [x] @{2026-12-12}\n';
+  const { manager, view, writes } = await openBoard(source, false);
+  const modifiers = getBoardModifiers(view, manager);
+  const [first, second, escaped, external, dateOnly] = manager.state.children[0].children;
+  assert.equal(second.data.metadata.dateStr, '2026-12-12');
+  assert.equal(second.data.metadata.datePath, 'Journal/2026-12-12.md');
+  assert.match(second.data.title, /data-href="Journal\/2026-12-12\.md"/);
+  assert.equal(escaped.data.metadata.dateStr, undefined);
+  assert.equal(external.data.metadata.dateStr, undefined);
+  modifiers.updateItemDate([0, 0], first.id, moment([2026, 11, 9]));
+  modifiers.updateItemDate([0, 1], second.id);
+  modifiers.updateItemDate([0, 2], escaped.id);
+  modifiers.updateItemDate([0, 3], external.id);
+  modifiers.updateItemDate([0, 4], dateOnly.id);
+  const [updated, removed, , , clearedDateOnly] = manager.state.children[0].children;
+  assert.equal(updated.data.titleRaw, 'Draft `@{2026-12-08}` [[Manual]] @{2026-12-09}\nDetails');
+  assert.equal(removed.data.titleRaw, 'Date in Markdown [[Manual]]');
+  assert.equal(removed.data.metadata.dateStr, undefined);
+  assert.equal(clearedDateOnly.data.titleRaw, '');
+  assert.equal(clearedDateOnly.data.title, '');
+  assert.equal(clearedDateOnly.data.checked, true);
+  assert.match(writes.at(-1), /^- \[x\] *$/m);
+  assert.doesNotMatch(writes.at(-1), /^- \[x\] \[x\]$/m);
+  const { manager: reopened } = await openBoard(writes.at(-1), false);
+  const saved = reopened.state.children[0].children;
+  assert.equal(saved[2].data.titleRaw, escaped.data.titleRaw);
+  assert.equal(saved[3].data.titleRaw, external.data.titleRaw);
+  assert.equal(saved[4].data.titleRaw, '');
+  assert.equal(saved[4].data.checked, true);
+});
+
+test('adds a card date outside a trailing unclosed code fence', async () => {
+  const { getBoardModifiers } = defaultKanban;
+  const source = '---\nkanban-plugin: board\n---\n\n## Todo\n\n- [ ] Draft\n\n    ```text\n    body\n';
+  const { manager, view, writes } = await openBoard(source, false);
+  const item = manager.state.children[0].children[0];
+  getBoardModifiers(view, manager).updateItemDate([0, 0], item.id, moment([2026, 11, 9]));
+  const { manager: reopened } = await openBoard(writes.at(-1), false);
+  const saved = reopened.state.children[0].children[0];
+  assert.equal(saved.data.metadata.dateStr, '2026-12-09');
+  assert.match(saved.data.titleRaw, /@\{2026-12-09\}\n\n```text\nbody$/);
 });
 
 test('selects the host language and falls back to English for unknown languages and missing keys', () => {

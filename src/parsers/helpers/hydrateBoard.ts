@@ -7,6 +7,7 @@ import { getEntityFromPath } from 'src/dnd/util/data';
 import { Op } from 'src/helpers/patch';
 
 import { getSearchValue } from '../common';
+import { decodeLinkPath } from './parser';
 
 export function hydrateLane(stateManager: StateManager, lane: Lane) {
   return lane;
@@ -50,15 +51,17 @@ export function preprocessTitle(stateManager: StateManager, title: string) {
     }
   );
   title = title.replace(
-    new RegExp(`(^|\\s)${escapeRegExpStr(dateTrigger)}\\[([^\\]]+)\\]\\([^)]+\\)`, 'g'),
-    (match, space, content) => {
+    new RegExp(`(^|\\s)${escapeRegExpStr(dateTrigger)}\\[([^\\]]+)\\]\\(([^)]+)\\)`, 'g'),
+    (match, space, content, target) => {
       const parsed = moment(content, dateFormat);
-      if (!parsed.isValid()) return match;
+      if (!parsed.isValid() || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) return match;
+      const path = decodeLinkPath(target);
       date = parsed;
-      const linkPath = app.metadataCache.getFirstLinkpathDest(content, stateManager.file.path);
+      const linkPath = app.metadataCache.getFirstLinkpathDest(path, stateManager.file.path);
+      const href = (linkPath?.path ?? path).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
       if (!dateColor) dateColor = getDateColor(parsed);
       const { wrapperClass, wrapperStyle } = getWrapperStyles(c('preview-date-wrapper'));
-      return `${space}<span data-date="${date.toISOString()}" class="${wrapperClass} ${c('date')} ${c('preview-date-link')}"${wrapperStyle}><a class="${c('preview-date')} internal-link" data-href="${linkPath?.path ?? content}" href="${linkPath?.path ?? content}" target="_blank" rel="noopener">${parsed.format(dateDisplayFormat)}</a></span>`;
+      return `${space}<span data-date="${date.toISOString()}" class="${wrapperClass} ${c('date')} ${c('preview-date-link')}"${wrapperStyle}><a class="${c('preview-date')} internal-link" data-href="${href}" href="${href}" target="_blank" rel="noopener">${parsed.format(dateDisplayFormat)}</a></span>`;
     }
   );
   title = title.replace(

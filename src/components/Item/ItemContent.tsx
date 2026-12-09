@@ -34,10 +34,8 @@ export function useDatePickers(item: Item, explicitPath?: Path) {
         stateManager,
         { x: e.clientX, y: e.clientY },
         constructMenuDatePickerOnChange({
-          stateManager,
           boardModifiers,
           item,
-          hasDate: true,
           path,
         }),
         item.data.metadata.date?.toDate()

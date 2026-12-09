@@ -66,6 +66,7 @@ export interface FileMetadata {
 
 export interface ItemMetadata {
   dateStr?: string;
+  datePath?: string;
   date?: moment.Moment;
   timeStr?: string;
   time?: moment.Moment;

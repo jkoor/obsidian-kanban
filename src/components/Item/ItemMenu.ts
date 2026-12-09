@@ -195,10 +195,8 @@ export function useItemMenu({
                 stateManager,
                 coordinates,
                 constructMenuDatePickerOnChange({
-                  stateManager,
                   boardModifiers,
                   item,
-                  hasDate,
                   path,
                 }),
                 item.data.metadata.date?.toDate()
@@ -210,20 +208,7 @@ export function useItemMenu({
         menu.addItem((i) => {
           i.setIcon('lucide-x')
             .setTitle(t('Remove date'))
-            .onClick(() => {
-              const shouldLinkDates = stateManager.getSetting('link-date-to-daily-note');
-              const dateTrigger = stateManager.getSetting('date-trigger');
-              const contentMatch = shouldLinkDates
-                ? '(?:\\[[^\\]]+\\]\\([^\\)]+\\)|\\[\\[[^\\]]+\\]\\])'
-                : '{[^}]+}';
-              const dateRegEx = new RegExp(
-                `(^|\\s)${escapeRegExpStr(dateTrigger as string)}${contentMatch}`
-              );
-
-              const titleRaw = item.data.titleRaw.replace(dateRegEx, '').trim();
-
-              boardModifiers.updateItem(path, stateManager.updateItemContent(item, titleRaw));
-            });
+            .onClick(() => boardModifiers.updateItemDate(path, item.id));
         });
 
         menu.addItem((i) => {
