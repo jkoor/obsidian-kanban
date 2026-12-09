@@ -40,6 +40,7 @@ const obsidian = {
   Component: class {},
   EditorSuggest: class {},
   Modal: class {},
+  MarkdownView: class {},
   Plugin: class {},
   PluginSettingTab: class {},
   Setting: class {
@@ -310,7 +311,7 @@ async function openBoard(data, useTab, kanban = defaultKanban, globalSettings = 
         return useTab;
       },
     },
-    workspace: { editorSuggest: { suggests: [] } },
+    workspace: { editorSuggest: { suggests: [] }, getLeavesOfType: () => [] },
   };
   let onReady;
   const ready = new Promise((resolve) => {
@@ -319,10 +320,17 @@ async function openBoard(data, useTab, kanban = defaultKanban, globalSettings = 
   const view = Object.assign(Object.create(KanbanView.prototype), {
     data,
     file: { path: 'Board.md' },
+    viewSettings: {},
     initHeaderButtons() {},
     validatePreviewCache() {},
     prerender() {},
     populateViewState: onReady,
+    setViewState(key, value, updateAll) {
+      this.viewSettings[key] = updateAll ? updateAll() : value;
+    },
+    getViewState(key) {
+      return this.viewSettings[key] ?? 'board';
+    },
     requestSaveToDisk: (markdown) => writes.push(markdown),
   });
   const manager = new StateManager(
@@ -335,6 +343,236 @@ async function openBoard(data, useTab, kanban = defaultKanban, globalSettings = 
   await ready;
   return { manager, view, writes };
 }
+
+const historySource = [
+  '---',
+  'kanban-plugin: board',
+  '---',
+  '',
+  '## Todo',
+  '',
+  '- [ ] First',
+  '- [x] Restore me @{2026-12-09} ^restore',
+  '    - [ ] Subtask',
+  '- [x] Another',
+  '',
+  '## Later',
+  '',
+  '- [ ] Last',
+  '',
+  '***',
+  '',
+  '## Archive',
+  '',
+  '- [x] Already archived',
+  '',
+].join('\n');
+
+test('undoes deletion and archive with exact Markdown and updates every board view', async () => {
+  const { getBoardModifiers } = defaultKanban;
+  const { manager, view, writes } = await openBoard(historySource, false);
+  const modifiers = getBoardModifiers(view, manager);
+  const otherView = {
+    data: '',
+    initHeaderButtons() {},
+    validatePreviewCache() {},
+    prerender() {},
+    populateViewState() {},
+  };
+  await manager.registerView(otherView, historySource, false);
+  assert.equal(manager.canRestoreHistory('undo'), false);
+
+  modifiers.deleteEntity([0, 1]);
+  const deleted = writes.at(-1);
+  assert.doesNotMatch(deleted, /Restore me/);
+  assert.equal(otherView.data, deleted);
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(writes.at(-1), historySource);
+  assert.equal(otherView.data, historySource);
+  const restored = manager.state.children[0].children[1];
+  assert.equal(restored.data.blockId, 'restore');
+  assert.equal(restored.data.checked, true);
+  assert.match(restored.data.titleRaw, /Subtask/);
+  assert.equal(manager.restoreHistory('redo'), true);
+  assert.equal(writes.at(-1), deleted);
+
+  assert.equal(manager.restoreHistory('undo'), true);
+  modifiers.archiveItem([0, 1]);
+  const archived = writes.at(-1);
+  assert.equal(manager.state.data.archive.length, 2);
+  assert.equal(manager.restoreHistory('redo'), false);
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(writes.at(-1), historySource);
+  assert.equal(manager.state.data.archive.length, 1);
+  assert.equal(manager.restoreHistory('redo'), true);
+  assert.equal(writes.at(-1), archived);
+});
+
+test('records batch archive once and redoes it with the original dates', async (t) => {
+  const { manager, writes } = await openBoard(historySource, false, defaultKanban, {
+    'archive-with-date': true,
+    'archive-date-format': 'YYYY-MM-DD',
+  });
+  let day = 9;
+  t.mock.method(moment, 'now', () => new Date(2026, 11, day, 14, 10).getTime());
+
+  manager.archiveCompletedCards();
+  assert.equal(writes.length, 1);
+  const archived = writes[0];
+  assert.equal(manager.state.data.archive.length, 3);
+  assert.match(archived, /2026-12-09 Another/);
+  manager.archiveCompletedCards();
+  assert.equal(writes.length, 1);
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(writes.at(-1), historySource);
+  assert.equal(manager.restoreHistory('undo'), false);
+  day = 10;
+  assert.equal(manager.restoreHistory('redo'), true);
+  assert.equal(writes.at(-1), archived);
+});
+
+test('limits history, discards it at cross-board and external edits, and keeps it on save echoes', async () => {
+  const { manager, view, writes } = await openBoard(historySource, false);
+  const add = (title, history) =>
+    manager.setState(
+      (board) => {
+        const [lane, ...rest] = board.children;
+        const item = manager.getNewItem(title, ' ');
+        return { ...board, children: [{ ...lane, children: [...lane.children, item] }, ...rest] };
+      },
+      true,
+      history
+    );
+
+  for (let index = 0; index < 52; index++) add(`Card ${index}`);
+  await manager.registerView(view, writes.at(-1), true);
+  manager.saveToDisk();
+  assert.equal(writes.length, 52);
+  for (let index = 0; index < 50; index++) {
+    assert.equal(manager.restoreHistory('undo'), true);
+  }
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(manager.state.children[0].children.at(-1).data.titleRaw, 'Card 1');
+  assert.equal(manager.restoreHistory('redo'), true);
+
+  add('Moved from another board', 'reset');
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(manager.restoreHistory('redo'), false);
+  add('New board edit');
+  assert.equal(manager.restoreHistory('undo'), true);
+  const external = writes.at(-1).replace('Last', 'External change');
+  await manager.registerView(view, external, true);
+  assert.equal(manager.restoreHistory('redo'), false);
+  assert.equal(view.data, external);
+  assert.equal(manager.state.children[1].children[0].data.titleRaw, 'External change');
+});
+
+test('refuses to restore stale text, unsaved Markdown drafts, and boards with parse errors', async () => {
+  const { getBoardModifiers } = defaultKanban;
+  const { manager, view, writes } = await openBoard(historySource, false);
+  getBoardModifiers(view, manager).deleteEntity([0, 1]);
+  const deleted = writes.at(-1);
+  view.data = 'Newer file data';
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(writes.length, 1);
+  view.data = deleted;
+
+  const draft = Object.assign(new obsidian.MarkdownView(), {
+    file: manager.file,
+    data: deleted,
+    getViewData: () => deleted + 'Unsaved edit',
+  });
+  manager.app.workspace.getLeavesOfType = () => [{ view: draft }];
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(writes.length, 1);
+  draft.data = draft.getViewData();
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(writes.length, 1);
+  manager.app.workspace.getLeavesOfType = () => [];
+
+  const draftInBoardView = {
+    ...view,
+    contentEl: { querySelector: () => ({}) },
+    populateViewState() {},
+  };
+  await manager.registerView(draftInBoardView, deleted, false);
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(writes.length, 1);
+  manager.unregisterView(draftInBoardView);
+
+  manager.setError(new Error('Invalid board'));
+  assert.equal(manager.restoreHistory('undo'), false);
+  assert.equal(view.data, deleted);
+  assert.equal(writes.length, 1);
+});
+
+test('restores removed settings before the next edit and retains history across view modes', async () => {
+  const { getBoardModifiers } = defaultKanban;
+  const { manager, view, writes } = await openBoard(historySource, false);
+  const otherView = { ...view, viewSettings: { 'kanban-plugin': 'board' }, populateViewState() {} };
+  await manager.registerView(otherView, historySource, false);
+  manager.setState((board) => ({
+    ...board,
+    data: {
+      ...board.data,
+      settings: { ...board.data.settings, 'record-card-completion-date': true },
+    },
+  }));
+  assert.equal(manager.getSetting('record-card-completion-date'), true);
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(manager.getSetting('record-card-completion-date'), null);
+
+  getBoardModifiers(view, manager).deleteEntity([0, 1]);
+  const deleted = writes.at(-1);
+  assert.doesNotMatch(deleted, /record-card-completion-date/);
+  manager.changeBoardViewMode(view, 'list');
+  assert.equal(manager.getSetting('kanban-plugin'), 'list');
+  assert.match(writes.at(-1), /^kanban-plugin: list$/m);
+  assert.equal(
+    writes.at(-1).slice(writes.at(-1).indexOf('## Todo')),
+    deleted.slice(deleted.indexOf('## Todo'))
+  );
+  assert.equal(manager.restoreHistory('undo', otherView), true);
+  assert.equal(writes.at(-1), deleted);
+  assert.equal(view.viewSettings['kanban-plugin'], 'board');
+  assert.equal(otherView.viewSettings['kanban-plugin'], 'board');
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(writes.at(-1), historySource);
+  assert.equal(manager.restoreHistory('redo'), true);
+  assert.equal(manager.restoreHistory('redo', otherView), true);
+  assert.equal(view.viewSettings['kanban-plugin'], 'list');
+  assert.equal(otherView.viewSettings['kanban-plugin'], 'board');
+  manager.changeBoardViewMode(otherView, 'table');
+  assert.equal(manager.restoreHistory('undo', view), true);
+  assert.equal(view.viewSettings['kanban-plugin'], 'list');
+  assert.equal(otherView.viewSettings['kanban-plugin'], 'board');
+  assert.equal(manager.restoreHistory('redo', view), true);
+  assert.equal(otherView.viewSettings['kanban-plugin'], 'table');
+});
+
+test('restores each pane’s own collapse state', async () => {
+  const { manager, view, writes } = await openBoard(historySource, false);
+  const otherView = { ...view, viewSettings: {}, populateViewState() {} };
+  await manager.registerView(otherView, historySource, false);
+  const collapse = (pane, value) => {
+    pane.setViewState('list-collapse', value);
+    manager.setState((board) => ({
+      ...board,
+      data: { ...board.data, settings: { ...board.data.settings, 'list-collapse': value } },
+    }));
+  };
+
+  collapse(view, [true, false]);
+  const first = writes.at(-1);
+  collapse(otherView, [false, true]);
+  assert.equal(manager.restoreHistory('undo', view), true);
+  assert.deepEqual(view.viewSettings['list-collapse'], [true, false]);
+  assert.deepEqual(otherView.viewSettings['list-collapse'], []);
+  assert.equal(writes.at(-1), first);
+  assert.equal(manager.restoreHistory('redo', view), true);
+  assert.deepEqual(view.viewSettings['list-collapse'], [true, false]);
+  assert.deepEqual(otherView.viewSettings['list-collapse'], [false, true]);
+});
 
 for (const [useTab, indent] of [
   [false, '    '],

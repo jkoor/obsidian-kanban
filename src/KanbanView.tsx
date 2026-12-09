@@ -115,10 +115,7 @@ export class KanbanView extends TextFileView implements HoverParent {
   }
 
   setView(view: KanbanFormat) {
-    this.setViewState(frontmatterKey, view);
-    this.app.fileManager.processFrontMatter(this.file, (frontmatter) => {
-      frontmatter[frontmatterKey] = view;
-    });
+    this.plugin.getStateManager(this.file)?.changeBoardViewMode(this, view);
   }
 
   setBoard(board: Board, shouldSave: boolean = true) {
@@ -174,7 +171,7 @@ export class KanbanView extends TextFileView implements HoverParent {
 
     this.register(
       this.containerEl.onWindowMigrated(() => {
-        this.plugin.removeView(this);
+        this.plugin.removeView(this, this.plugin.windowRegistry.has(this.getWindow()));
         this.plugin.addView(this, this.data, this.isPrimary);
       })
     );

@@ -14,6 +14,7 @@
 | 010 | 月度看板瀑布流 | ✅ 已完成，全局和看板设置复位通过独立库验证 | [010 月度看板修正](../specs/010-monthly-board-layout.md#修正2026-12-09) · [设置复位](../specs/010-monthly-board-layout.md#设置复位修正2026-12-09) |
 | 011 | 勾选完成时记录卡片日期 | ✅ 已完成，菜单、复选框及设置复位通过独立库验证 | [011 勾选完成时记录卡片日期](../specs/011-record-card-completion-date.md) · [设置复位](../specs/011-record-card-completion-date.md#设置复位修正2026-12-09) |
 | 012 | 瀑布流整列拖拽让位 | ✅ 已完成，实际空位和落位通过独立库验证 | [012 瀑布流整列拖拽让位](../specs/012-masonry-lane-drag-preview.md) |
+| 013 | 看板撤销与重做 | ✅ 已完成，删除、归档和保存通过独立库验证 | [013 看板撤销与重做](../specs/013-kanban-undo.md) |
 
 ## 003 实施评估
 

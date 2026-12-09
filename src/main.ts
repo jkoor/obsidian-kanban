@@ -153,6 +153,36 @@ export default class KanbanPlugin extends Plugin {
     this.isShiftPressed = e.shiftKey;
   };
 
+  handleHistoryHotkey = (event: KeyboardEvent) => {
+    const isMod = Platform.isMacOS
+      ? event.metaKey && !event.ctrlKey
+      : event.ctrlKey && !event.metaKey;
+    if (!isMod || event.altKey || event.defaultPrevented || event.isComposing) return;
+
+    const key = event.key.toLowerCase();
+    const redoWithY = key === 'y' && !event.shiftKey && Platform.isWin;
+    if (key !== 'z' && !redoWithY) return;
+
+    const view = this.app.workspace.getActiveViewOfType(KanbanView);
+    if (!view || event.currentTarget !== view.getWindow()) return;
+
+    const target = event.target;
+    if (
+      target instanceof view.getWindow().Element &&
+      target.closest(
+        'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], .modal-container'
+      )
+    ) {
+      return;
+    }
+
+    const direction = event.shiftKey || redoWithY ? 'redo' : 'undo';
+    if (this.getStateManager(view.file)?.restoreHistory(direction, view)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+
   getKanbanViews(win: Window) {
     const reg = this.windowRegistry.get(win);
 
@@ -238,7 +268,7 @@ export default class KanbanPlugin extends Plugin {
     reg.viewStateReceivers.forEach((fn) => fn(this.getKanbanViews(win)));
   }
 
-  removeView(view: KanbanView) {
+  removeView(view: KanbanView, keepState = false) {
     const entry = Array.from(this.windowRegistry.entries()).find(([, reg]) => {
       return reg.viewMap.has(view.id);
     }, []);
@@ -253,7 +283,7 @@ export default class KanbanPlugin extends Plugin {
     }
 
     if (this.stateManagers.has(file)) {
-      this.stateManagers.get(file).unregisterView(view);
+      if (!keepState) this.stateManagers.get(file).unregisterView(view);
       reg.viewStateReceivers.forEach((fn) => fn(this.getKanbanViews(win)));
     }
   }
@@ -293,6 +323,7 @@ export default class KanbanPlugin extends Plugin {
       appRoot: el,
     });
 
+    win.addEventListener('keydown', this.handleHistoryHotkey, true);
     render(createApp(win, this), el);
   }
 
@@ -303,6 +334,7 @@ export default class KanbanPlugin extends Plugin {
 
     const reg = this.windowRegistry.get(win);
 
+    win.removeEventListener('keydown', this.handleHistoryHotkey, true);
     for (const view of reg.viewMap.values()) {
       this.removeView(view);
     }
@@ -595,6 +627,18 @@ export default class KanbanPlugin extends Plugin {
       },
     });
 
+    for (const direction of ['undo', 'redo'] as const) {
+      this.addCommand({
+        id: `${direction}-board-operation`,
+        name: t(direction === 'undo' ? 'Undo board operation' : 'Redo board operation'),
+        checkCallback: (checking) => {
+          const activeView = app.workspace.getActiveViewOfType(KanbanView);
+          const manager = this.getStateManager(activeView?.file);
+          if (!manager?.canRestoreHistory(direction)) return false;
+          return checking || manager.restoreHistory(direction, activeView);
+        },
+      });
+    }
     this.addCommand({
       id: 'toggle-kanban-view',
       name: t('Toggle between Kanban and markdown mode'),

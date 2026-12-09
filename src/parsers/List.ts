@@ -44,13 +44,13 @@ export class ListFormat implements BaseFormat {
     return boardToMd(this.stateManager.app, board);
   }
 
-  mdToBoard(md: string) {
+  mdToBoard(md: string, reuseState = true) {
     const { ast, settings, frontmatter } = parseMarkdown(this.stateManager, md);
     const newBoard = astToUnhydratedBoard(this.stateManager, settings, frontmatter, ast, md);
     const { state } = this.stateManager;
     const dv = getAPI();
 
-    if (!this.stateManager.hasError() && state) {
+    if (reuseState && !this.stateManager.hasError() && state) {
       const ops = diff(
         state,
         newBoard,

@@ -6,6 +6,8 @@ const lang: Lang = {
   'Open as kanban board': '打开为看板',
   'Create new board': '创建新看板',
   'Archive completed cards in active board': '在当前看板中归档已完成卡片',
+  'Undo board operation': '撤销看板操作',
+  'Redo board operation': '重做看板操作',
   'Error: current file is not a Kanban board': '错误：当前文件不是看板文件',
   'Convert empty note to Kanban': '转换空白笔记为看板',
   'Error: cannot create Kanban, the current note is not empty':

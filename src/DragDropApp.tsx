@@ -10,7 +10,7 @@ import { c, maybeCompleteForMove } from './components/helpers';
 import { Board, DataTypes, Item, Lane } from './components/types';
 import { DndContext } from './dnd/components/DndContext';
 import { DragOverlay } from './dnd/components/DragOverlay';
-import { Entity, Nestable } from './dnd/types';
+import { Entity } from './dnd/types';
 import {
   getEntityFromPath,
   insertEntity,
@@ -113,6 +113,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
 
         return stateManager.setState((board) => {
           const entity = getEntityFromPath(board, dragPath);
+          if (entity.id !== dragEntityData.id) return board;
           const newBoard: Board = moveEntity(
             board,
             dragPath,
@@ -189,74 +190,91 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
       const destinationView = plugin.getKanbanView(dropEntity.scopeId, dropEntityData.win);
       const destinationStateManager = plugin.stateManagers.get(destinationView.file);
 
-      sourceStateManager.setState((sourceBoard) => {
-        const entity = getEntityFromPath(sourceBoard, dragPath);
-        let replacementEntity: Nestable;
+      if (
+        !sourceStateManager?.state ||
+        !destinationStateManager?.state ||
+        sourceStateManager.hasError() ||
+        destinationStateManager.hasError()
+      ) {
+        return;
+      }
 
-        destinationStateManager.setState((destinationBoard) => {
-          if (inDropArea) {
-            const parent = getEntityFromPath(destinationStateManager.state, dropPath);
-            const shouldAppend =
-              (destinationStateManager.getSetting('new-card-insertion-method') || 'append') ===
-              'append';
+      const sourceBoard = sourceStateManager.state;
+      const destinationBoard = destinationStateManager.state;
+      const entity = getEntityFromPath(sourceBoard, dragPath);
+      if (entity.id !== dragEntityData.id) return;
 
-            if (shouldAppend) dropPath.push(parent.children.length);
-            else dropPath.push(0);
-          }
+      if (inDropArea) {
+        const parent = getEntityFromPath(destinationBoard, dropPath);
+        if (!parent) return;
+        const shouldAppend =
+          (destinationStateManager.getSetting('new-card-insertion-method') || 'append') ===
+          'append';
+        dropPath.push(shouldAppend ? parent.children.length : 0);
+      }
 
-          const toInsert: Nestable[] = [];
-
-          if (entity.type === DataTypes.Item) {
-            const { next, replacement } = maybeCompleteForMove(
-              sourceStateManager,
-              sourceBoard,
-              dragPath,
-              destinationStateManager,
-              destinationBoard,
-              dropPath,
-              entity
-            );
-            replacementEntity = replacement;
-            toInsert.push(next);
-          } else {
-            toInsert.push(entity);
-          }
-
-          if (entity.type === DataTypes.Lane) {
-            const collapsedState = destinationView.getViewState('list-collapse');
-            const val = sourceView.getViewState('list-collapse')[dragPath.last()];
-            const op = (collapsedState: boolean[]) => {
-              const newState = [...collapsedState];
-              newState.splice(dropPath.last(), 0, val);
-              return newState;
-            };
-
-            destinationView.setViewState('list-collapse', undefined, op);
-
-            return update<Board>(insertEntity(destinationBoard, dropPath, toInsert), {
-              data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
-            });
-          } else {
-            return insertEntity(destinationBoard, dropPath, toInsert);
-          }
-        });
-
-        if (entity.type === DataTypes.Lane) {
-          const collapsedState = sourceView.getViewState('list-collapse');
-          const op = (collapsedState: boolean[]) => {
-            const newState = [...collapsedState];
-            newState.splice(dragPath.last(), 1);
-            return newState;
-          };
-          sourceView.setViewState('list-collapse', undefined, op);
-
-          return update<Board>(removeEntity(sourceBoard, dragPath), {
-            data: { settings: { 'list-collapse': { $set: op(collapsedState) } } },
-          });
+      let sourceNext: Board;
+      let destinationNext: Board;
+      let removeCollapse: (state: boolean[]) => boolean[];
+      let insertCollapse: (state: boolean[]) => boolean[];
+      try {
+        if (entity.type === DataTypes.Item) {
+          const { next, replacement } = maybeCompleteForMove(
+            sourceStateManager,
+            sourceBoard,
+            dragPath,
+            destinationStateManager,
+            destinationBoard,
+            dropPath,
+            entity
+          );
+          sourceNext = removeEntity(sourceBoard, dragPath, replacement);
+          destinationNext = insertEntity(destinationBoard, dropPath, [next]);
         } else {
-          return removeEntity(sourceBoard, dragPath, replacementEntity);
+          const collapsed = sourceView.getViewState('list-collapse')[dragPath.last()];
+          removeCollapse = (state) => {
+            const next = [...state];
+            next.splice(dragPath.last(), 1);
+            return next;
+          };
+          insertCollapse = (state) => {
+            const next = [...state];
+            next.splice(dropPath.last(), 0, collapsed);
+            return next;
+          };
+          sourceNext = update<Board>(removeEntity(sourceBoard, dragPath), {
+            data: {
+              settings: {
+                'list-collapse': { $set: removeCollapse(sourceView.getViewState('list-collapse')) },
+              },
+            },
+          });
+          destinationNext = update<Board>(insertEntity(destinationBoard, dropPath, [entity]), {
+            data: {
+              settings: {
+                'list-collapse': {
+                  $set: insertCollapse(destinationView.getViewState('list-collapse')),
+                },
+              },
+            },
+          });
         }
-      });
+      } catch (e) {
+        sourceStateManager.setError(e);
+        return;
+      }
+
+      // Validate both documents before committing either side of the move.
+      try {
+        sourceStateManager.parser.boardToMd(sourceNext);
+      } catch (e) {
+        sourceStateManager.setError(e);
+        return;
+      }
+      if (insertCollapse) destinationView.setViewState('list-collapse', undefined, insertCollapse);
+      if (!destinationStateManager.setState(destinationNext, true, 'reset')) return;
+      if (removeCollapse) sourceView.setViewState('list-collapse', undefined, removeCollapse);
+      sourceStateManager.setState(sourceNext, true, 'reset');
     },
     [views]
   );

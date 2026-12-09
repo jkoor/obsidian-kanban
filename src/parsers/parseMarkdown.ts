@@ -1,8 +1,8 @@
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
 import { frontmatter } from 'micromark-extension-frontmatter';
-import { moment, parseYaml } from 'obsidian';
-import { KanbanSettings, settingKeyLookup } from 'src/Settings';
+import { moment, parseYaml, stringifyYaml } from 'obsidian';
+import { KanbanFormat, KanbanSettings, settingKeyLookup } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { getNormalizedPath } from 'src/helpers/renderMarkdown';
 import { t } from 'src/lang/helpers';
@@ -33,7 +33,7 @@ function extractFrontmatter(md: string) {
     if (md[i] === '-' && /[\r\n]/.test(md[i - 1]) && md[i + 1] === '-' && md[i + 2] === '-') {
       try {
         const data = parseYaml(md.slice(frontmatterStart, i - 1).trim());
-        if (data && typeof data === 'object') return data;
+        if (data && typeof data === 'object') return { data, start: frontmatterStart, end: i };
       } catch (cause) {
         throw Object.assign(new Error(t('Invalid Kanban file: problems parsing frontmatter')), {
           cause,
@@ -43,6 +43,15 @@ function extractFrontmatter(md: string) {
     }
   }
   throw new Error(t('Invalid Kanban file: problems parsing frontmatter'));
+}
+
+export function setBoardViewMode(md: string, mode: KanbanFormat) {
+  const { data, start, end } = extractFrontmatter(md);
+  if (data[frontmatterKey] === mode) return md;
+  data[frontmatterKey] = mode;
+  const lineEnding = md.startsWith('\r\n', start) ? '\r\n' : '\n';
+  const yaml = stringifyYaml(data).replace(/\r?\n/g, lineEnding);
+  return md.slice(0, start) + lineEnding + yaml + md.slice(end);
 }
 
 function extractSettingsFooter(md: string) {
@@ -168,7 +177,10 @@ function getMdastExtensions(stateManager: StateManager, md: string) {
       }
 
       const target = decodeLinkPath(node.url);
-      const file = stateManager.app.metadataCache.getFirstLinkpathDest(target, stateManager.file.path);
+      const file = stateManager.app.metadataCache.getFirstLinkpathDest(
+        target,
+        stateManager.file.path
+      );
 
       if (isEmbed) {
         node.type = 'embedLink';
@@ -197,7 +209,7 @@ function getMdastExtensions(stateManager: StateManager, md: string) {
 }
 
 export function parseMarkdown(stateManager: StateManager, md: string) {
-  const mdFrontmatter = extractFrontmatter(md);
+  const { data: mdFrontmatter } = extractFrontmatter(md);
   const mdSettings = extractSettingsFooter(md);
   const settings = { ...mdSettings };
   const fileFrontmatter: Record<string, any> = {};
