@@ -43,9 +43,9 @@ function LaneButtons({
     <div className={c('lane-settings-button-wrapper')}>
       {isEditing(editState) ? (
         <a
-          onClick={() => setEditState(null)}
+          onClick={() => setEditState(EditingState.cancel)}
           aria-label={t('Close')}
-          className={`${c('lane-settings-button')} is-enabled clickable-icon`}
+          className={`${c('lane-settings-button')} ${c('ignore-click-outside')} is-enabled clickable-icon`}
         >
           <Icon name="lucide-x" />
         </a>

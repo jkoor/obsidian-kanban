@@ -1,14 +1,6 @@
 import { EditorView } from '@codemirror/view';
 import { memo } from 'preact/compat';
-import {
-  Dispatch,
-  StateUpdater,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-} from 'preact/hooks';
+import { Dispatch, StateUpdater, useCallback, useContext, useMemo } from 'preact/hooks';
 import { StateManager } from 'src/StateManager';
 import { useNestedEntityPath } from 'src/dnd/components/Droppable';
 import { Path } from 'src/dnd/types';
@@ -191,29 +183,26 @@ export const ItemContent = memo(function ItemContent({
 }: ItemContentProps) {
   const { stateManager, filePath, boardModifiers } = useContext(KanbanContext);
   const getDateColor = useGetDateColorFn(stateManager);
-  const titleRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (editState === EditingState.complete) {
-      if (titleRef.current !== null) {
-        boardModifiers.updateItem(path, stateManager.updateItemContent(item, titleRef.current));
-      }
-      titleRef.current = null;
-    } else if (editState === EditingState.cancel) {
-      titleRef.current = null;
-    }
-  }, [editState, stateManager, item]);
-
   const path = useNestedEntityPath();
   const { onEditDate, onEditTime } = useDatePickers(item);
+  const onSubmit = useCallback(
+    (cm: EditorView) => {
+      const draft = cm.state.doc.toString();
+      if (draft !== item.data.titleRaw) {
+        boardModifiers.updateItem(path, stateManager.updateItemContent(item, draft.trim()));
+      }
+      setEditState(EditingState.complete);
+    },
+    [boardModifiers, item, path, setEditState, stateManager]
+  );
   const onEnter = useCallback(
     (cm: EditorView, mod: boolean, shift: boolean) => {
       if (!allowNewLine(stateManager, mod, shift)) {
-        setEditState(EditingState.complete);
+        onSubmit(cm);
         return true;
       }
     },
-    [stateManager]
+    [onSubmit, stateManager]
   );
 
   const onWrapperClick = useCallback(
@@ -229,12 +218,10 @@ export const ItemContent = memo(function ItemContent({
     [onEditDate, onEditTime]
   );
 
-  const onSubmit = useCallback(() => setEditState(EditingState.complete), []);
-
   const onEscape = useCallback(() => {
     setEditState(EditingState.cancel);
     return true;
-  }, [item]);
+  }, [setEditState]);
 
   const onCheckboxContainerClick = useCallback(
     (e: PointerEvent) => {
@@ -264,12 +251,8 @@ export const ItemContent = memo(function ItemContent({
           onEnter={onEnter}
           onEscape={onEscape}
           onSubmit={onSubmit}
+          submitOnClickOutside
           value={item.data.titleRaw}
-          onChange={(update) => {
-            if (update.docChanged) {
-              titleRef.current = update.state.doc.toString().trim();
-            }
-          }}
         />
       </div>
     );

@@ -1,10 +1,10 @@
 import { EditorView } from '@codemirror/view';
 import { Dispatch, StateUpdater, useContext, useRef } from 'preact/hooks';
-import useOnclickOutside from 'react-cool-onclickoutside';
 import { t } from 'src/lang/helpers';
 
 import { MarkdownEditor, allowNewLine } from '../Editor/MarkdownEditor';
 import { getDropAction } from '../Editor/helpers';
+import { useEditorClickOutside } from '../Editor/useEditorClickOutside';
 import { KanbanContext } from '../context';
 import { c } from '../helpers';
 import { EditState, EditingState, Item, isEditing } from '../types';
@@ -19,11 +19,9 @@ interface ItemFormProps {
 export function ItemForm({ addItems, editState, setEditState, hideButton }: ItemFormProps) {
   const { stateManager } = useContext(KanbanContext);
   const editorRef = useRef<EditorView>();
+  const formRef = useRef<HTMLDivElement>();
 
   const clear = () => setEditState(EditingState.cancel);
-  const clickOutsideRef = useOnclickOutside(clear, {
-    ignoreClass: [c('ignore-click-outside'), 'mobile-toolbar', 'suggestion-container'],
-  });
 
   const createItem = (title: string) => {
     addItems([stateManager.getNewItem(title, ' ')]);
@@ -39,9 +37,20 @@ export function ItemForm({ addItems, editState, setEditState, hideButton }: Item
     }
   };
 
+  useEditorClickOutside(
+    formRef,
+    isEditing(editState)
+      ? () => {
+          const draft = editorRef.current?.state.doc.toString();
+          if (draft?.trim()) createItem(draft);
+          clear();
+        }
+      : undefined
+  );
+
   if (isEditing(editState)) {
     return (
-      <div className={c('item-form')} ref={clickOutsideRef}>
+      <div className={c('item-form')} ref={formRef}>
         <div className={c('item-input-wrapper')}>
           <MarkdownEditor
             editorRef={editorRef}

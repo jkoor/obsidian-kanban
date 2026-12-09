@@ -1,10 +1,10 @@
 import { EditorView } from '@codemirror/view';
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/compat';
-import useOnclickOutside from 'react-cool-onclickoutside';
 import { t } from 'src/lang/helpers';
 import { parseLaneTitle } from 'src/parsers/helpers/parser';
 
 import { MarkdownEditor, allowNewLine } from '../Editor/MarkdownEditor';
+import { useEditorClickOutside } from '../Editor/useEditorClickOutside';
 import { KanbanContext } from '../context';
 import { c, generateInstanceId } from '../helpers';
 import { LaneTemplate } from '../types';
@@ -17,10 +17,8 @@ interface LaneFormProps {
 export function LaneForm({ onNewLane, closeLaneForm }: LaneFormProps) {
   const [shouldMarkAsComplete, setShouldMarkAsComplete] = useState(false);
   const editorRef = useRef<EditorView>();
+  const formRef = useRef<HTMLDivElement>();
   const inputRef = useRef<HTMLTextAreaElement>();
-  const clickOutsideRef = useOnclickOutside(() => closeLaneForm(), {
-    ignoreClass: [c('ignore-click-outside'), 'mobile-toolbar', 'suggestion-container'],
-  });
 
   const { boardModifiers, stateManager } = useContext(KanbanContext);
 
@@ -69,8 +67,14 @@ export function LaneForm({ onNewLane, closeLaneForm }: LaneFormProps) {
     [createLane]
   );
 
+  useEditorClickOutside(formRef, () => {
+    const cm = editorRef.current;
+    if (cm?.state.doc.toString().trim()) onSubmit(cm);
+    closeLaneForm();
+  });
+
   return (
-    <div ref={clickOutsideRef} className={c('lane-form-wrapper')}>
+    <div ref={formRef} className={c('lane-form-wrapper')}>
       <div className={c('lane-input-wrapper')}>
         <MarkdownEditor
           className={c('lane-input')}

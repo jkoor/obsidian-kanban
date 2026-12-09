@@ -1,6 +1,6 @@
 import { insertBlankLine } from '@codemirror/commands';
 import { EditorSelection, Extension, Prec } from '@codemirror/state';
-import { EditorView, ViewUpdate, keymap, placeholder as placeholderExt } from '@codemirror/view';
+import { EditorView, keymap, placeholder as placeholderExt } from '@codemirror/view';
 import classcat from 'classcat';
 import { EditorPosition, Editor as ObsidianEditor, Platform } from 'obsidian';
 import { MutableRefObject, useContext, useEffect, useRef } from 'preact/compat';
@@ -13,6 +13,7 @@ import { c, noop } from '../helpers';
 import { EditState, isEditing } from '../types';
 import { datePlugins, stateManagerField } from './dateWidget';
 import { matchDateTrigger, matchTimeTrigger } from './suggest';
+import { useEditorClickOutside } from './useEditorClickOutside';
 
 interface MarkdownEditorProps {
   editorRef?: MutableRefObject<EditorView>;
@@ -20,8 +21,8 @@ interface MarkdownEditorProps {
   onEnter: (cm: EditorView, mod: boolean, shift: boolean) => boolean;
   onEscape: (cm: EditorView) => void;
   onSubmit: (cm: EditorView) => void;
+  submitOnClickOutside?: boolean;
   onPaste?: (e: ClipboardEvent, cm: EditorView) => void;
-  onChange?: (update: ViewUpdate) => void;
   value?: string;
   className: string;
   placeholder?: string;
@@ -99,10 +100,10 @@ export function MarkdownEditor({
   editorRef,
   onEnter,
   onEscape,
-  onChange,
   onPaste,
   className,
   onSubmit,
+  submitOnClickOutside,
   editState,
   value,
   placeholder,
@@ -110,6 +111,17 @@ export function MarkdownEditor({
   const { view, stateManager } = useContext(KanbanContext);
   const elRef = useRef<HTMLDivElement>();
   const internalRef = useRef<EditorView>();
+  const onEnterRef = useRef(onEnter);
+  onEnterRef.current = onEnter;
+
+  useEditorClickOutside(
+    elRef,
+    submitOnClickOutside
+      ? () => {
+          if (internalRef.current) onSubmit(internalRef.current);
+        }
+      : undefined
+  );
 
   useEffect(() => {
     class Editor extends view.plugin.MarkdownEditor {
@@ -127,10 +139,7 @@ export function MarkdownEditor({
       }
 
       updateBottomPadding() {}
-      onUpdate(update: ViewUpdate, changed: boolean) {
-        super.onUpdate(update, changed);
-        onChange && onChange(update);
-      }
+
       buildLocalExtensions(): Extension[] {
         const extensions = super.buildLocalExtensions();
 
@@ -176,7 +185,7 @@ export function MarkdownEditor({
         }
 
         const makeEnterHandler = (mod: boolean, shift: boolean) => (cm: EditorView) => {
-          const didRun = onEnter(cm, mod, shift);
+          const didRun = onEnterRef.current(cm, mod, shift);
           if (didRun) return true;
           if (this.app.vault.getConfig('smartIndentList')) {
             this.editor.newlineAndIndentContinueMarkdownList();
@@ -275,7 +284,7 @@ export function MarkdownEditor({
       {Platform.isMobile && (
         <button
           onClick={() => onSubmit(internalRef.current)}
-          className={classcat([c('item-submit-button'), 'mod-cta'])}
+          className={classcat([c('item-submit-button'), c('ignore-click-outside'), 'mod-cta'])}
         >
           {t('Submit')}
         </button>

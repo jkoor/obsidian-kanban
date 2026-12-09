@@ -15,7 +15,6 @@ import {
 import { KanbanFormat, KanbanSettings, KanbanViewSettings, SettingsModal } from './Settings';
 import { Kanban } from './components/Kanban';
 import { BasicMarkdownRenderer } from './components/MarkdownRenderer/MarkdownRenderer';
-import { c } from './components/helpers';
 import { Board } from './components/types';
 import { getParentWindow } from './dnd/util/getWindow';
 import { gotoNextDailyNote, gotoPrevDailyNote, hasFrontmatterKeyRaw } from './helpers';
@@ -468,8 +467,6 @@ export class KanbanView extends TextFileView implements HoverParent {
       const btn = this.addAction('lucide-plus-circle', t('Add a list'), () => {
         this.emitter.emit('showLaneForm', undefined);
       });
-
-      btn.addClass(c('ignore-click-outside'));
 
       this.actionButtons['show-add-list'] = btn;
     } else if (!stateManager.getSetting('show-add-list') && this.actionButtons['show-add-list']) {

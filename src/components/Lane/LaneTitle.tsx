@@ -1,6 +1,6 @@
-import { EditorView, ViewUpdate } from '@codemirror/view';
+import { EditorView } from '@codemirror/view';
 import classcat from 'classcat';
-import { Dispatch, StateUpdater, useCallback, useContext, useEffect, useRef } from 'preact/hooks';
+import { Dispatch, StateUpdater, useCallback, useContext } from 'preact/hooks';
 import { laneTitleWithMaxItems } from 'src/helpers';
 
 import { MarkdownEditor, allowNewLine } from '../Editor/MarkdownEditor';
@@ -54,32 +54,24 @@ export function LaneLimitCounter({
 
 export function LaneTitle({ maxItems, editState, setEditState, title, onChange }: LaneTitleProps) {
   const { stateManager } = useContext(KanbanContext);
-  const titleRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (editState === EditingState.complete) {
-      if (titleRef.current !== null) onChange(titleRef.current);
-      titleRef.current = null;
-    } else if (editState === EditingState.cancel && titleRef.current !== null) {
-      titleRef.current = null;
-    }
-  }, [editState]);
-
-  const onUpdate = useCallback((update: ViewUpdate) => {
-    if (update.docChanged) {
-      titleRef.current = update.state.doc.toString().trim();
-    }
-  }, []);
+  const value = laneTitleWithMaxItems(title, maxItems);
+  const onSubmit = useCallback(
+    (cm: EditorView) => {
+      const draft = cm.state.doc.toString();
+      if (draft !== value) onChange(draft.trim());
+      setEditState(EditingState.complete);
+    },
+    [onChange, setEditState, value]
+  );
   const onEnter = useCallback(
     (cm: EditorView, mod: boolean, shift: boolean) => {
       if (!allowNewLine(stateManager, mod, shift)) {
-        setEditState(EditingState.complete);
+        onSubmit(cm);
         return true;
       }
     },
-    [setEditState, stateManager]
+    [onSubmit, stateManager]
   );
-  const onSubmit = useCallback(() => setEditState(EditingState.complete), [setEditState]);
   const onEscape = useCallback(() => setEditState(EditingState.cancel), [setEditState]);
 
   return (
@@ -88,11 +80,11 @@ export function LaneTitle({ maxItems, editState, setEditState, title, onChange }
         <MarkdownEditor
           editState={editState}
           className={c('lane-input')}
-          onChange={onUpdate}
           onEnter={onEnter}
           onEscape={onEscape}
           onSubmit={onSubmit}
-          value={laneTitleWithMaxItems(title, maxItems)}
+          submitOnClickOutside
+          value={value}
         />
       ) : (
         <div className={c('lane-title-text')}>

@@ -67,10 +67,10 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   const boardView = view.useViewState(frontmatterKey);
 
   const closeLaneForm = useCallback(() => {
-    if (boardData?.children.length > 0) {
+    if (stateManager.state?.children.length > 0) {
       setIsLaneFormVisible(false);
     }
-  }, [boardData?.children.length]);
+  }, [stateManager]);
 
   useEffect(() => {
     if (boardData?.children.length === 0 && !stateManager.hasError()) {

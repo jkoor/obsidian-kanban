@@ -56,6 +56,7 @@ const { outputFiles } = buildSync({
       export { KanbanView, kanbanViewType } from './src/KanbanView';
       export { StateManager } from './src/StateManager';
       export { getDefaultLocale } from './src/components/Editor/datePickerLocale';
+      export { bindEditorClickOutside } from './src/components/Editor/useEditorClickOutside';
       export { maybeCompleteForMove } from './src/components/helpers';
       export { moveEntity } from './src/dnd/util/data';
       export { t } from './src/lang/helpers';
@@ -96,6 +97,39 @@ function loadKanban(language = null, appLanguage) {
 const defaultKanban = loadKanban();
 const { KanbanPlugin, KanbanView, kanbanViewType, getTaskStatusDone, getTaskStatusPreDone } =
   defaultKanban;
+
+test('submits outside clicks in the editor document and ignores editor controls', (t) => {
+  const ownerDocument = { addEventListener: t.mock.fn(), removeEventListener: t.mock.fn() };
+  const input = {};
+  const editor = { ownerDocument, contains: (target) => target === input };
+  const onSubmit = t.mock.fn();
+  const dispose = defaultKanban.bindEditorClickOutside(editor, onSubmit);
+
+  assert.equal(ownerDocument.addEventListener.mock.callCount(), 1);
+  const [type, listener, capture] = ownerDocument.addEventListener.mock.calls[0].arguments;
+  assert.equal(type, 'click');
+  assert.equal(capture, true);
+
+  listener({ target: input });
+  for (const className of [
+    'kanban-plugin__ignore-click-outside',
+    'suggestion-container',
+    'mobile-toolbar',
+  ]) {
+    listener({ target: { closest: (selector) => selector.split(', ').includes(`.${className}`) } });
+  }
+  assert.equal(onSubmit.mock.callCount(), 0);
+
+  listener({ target: { closest: () => null } });
+  assert.equal(onSubmit.mock.callCount(), 1);
+
+  dispose();
+  assert.deepEqual(ownerDocument.removeEventListener.mock.calls[0].arguments, [
+    type,
+    listener,
+    capture,
+  ]);
+});
 
 test('uses the square Kanban icon for the board view', () => {
   assert.equal(KanbanView.prototype.getIcon(), 'lucide-square-kanban');
