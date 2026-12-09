@@ -171,6 +171,16 @@
   }
 }
 
+.is-phone .kanban-plugin {
+  .kanban-plugin__item-input,
+  .kanban-plugin__lane-input {
+    > .markdown-source-view.mod-cm6 > .cm-editor > .cm-scroller {
+      // The host adds this inset to clear the phone's note header.
+      --view-top-spacing-markdown: 0px;
+    }
+  }
+}
+
 .kanban-plugin__table-header {
   display: flex;
   gap: var(--size-4-2);
