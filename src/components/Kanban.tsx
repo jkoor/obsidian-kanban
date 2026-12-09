@@ -74,7 +74,11 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
     boardView !== 'list' &&
     boardView !== 'table';
   const isVertical = wrapLanes || boardView === 'list';
-  useMasonryLayout(lanesRef, wrapLanes && !!boardData && !boardData.data.errors.length, laneWidth);
+  const masonryLayout = useMasonryLayout(
+    lanesRef,
+    wrapLanes && !!boardData && !boardData.data.errors.length,
+    laneWidth
+  );
 
   const closeLaneForm = useCallback(() => {
     if (stateManager.state?.children.length > 0) {
@@ -297,7 +301,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 triggerTypes={boardScrollTriggers}
               >
                 <div ref={lanesRef}>
-                  <Sortable axis={axis}>
+                  <Sortable axis={axis} masonryLayout={masonryLayout}>
                     <Lanes
                       lanes={boardData.children}
                       collapseDir={isVertical ? 'vertical' : 'horizontal'}

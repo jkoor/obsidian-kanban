@@ -1,3 +1,5 @@
+import { RefObject } from 'preact/compat';
+import { MasonryDragLayout } from 'src/components/Lane/useMasonryLayout';
 import { generateInstanceId } from 'src/components/helpers';
 import { DataTypes } from 'src/components/types';
 
@@ -34,10 +36,16 @@ export class SortManager {
   placeholder: EntityAndElement | null;
   laneInsertionTarget?: HTMLElement;
   instanceId: string;
+  private masonryDrag?: { source: EntityAndElement; layout: MasonryDragLayout };
 
   sortListeners: Array<(isSorting: boolean) => void>;
 
-  constructor(dndManager: DndManager, axis: Axis, onSortChange?: (isSorting: boolean) => void) {
+  constructor(
+    dndManager: DndManager,
+    axis: Axis,
+    onSortChange?: (isSorting: boolean) => void,
+    private masonryLayout?: RefObject<MasonryDragLayout>
+  ) {
     this.instanceId = generateInstanceId();
     this.dndManager = dndManager;
     this.sortables = new Map();
@@ -52,19 +60,20 @@ export class SortManager {
     dndManager.dragManager.emitter.on('dragEnd', this.handleDragEnd);
     dndManager.dragManager.emitter.on('dragEnter', this.handleDragEnter);
     dndManager.dragManager.emitter.on('dragLeave', this.handleDragLeave);
-    dndManager.dragManager.emitter.on('dragMove', this.updateLaneInsertion);
+    dndManager.dragManager.emitter.on('dragMove', this.handleDragMove);
   }
 
   destroy() {
     this.dndManager.win.clearTimeout(this.dragLeaveTimeout);
     this.dndManager.win.clearTimeout(this.dragEndTimeout);
     this.clearLaneInsertion();
+    this.clearMasonryDrag(false);
 
     this.dndManager.dragManager.emitter.off('dragStart', this.handleDragStart);
     this.dndManager.dragManager.emitter.off('dragEnd', this.handleDragEnd);
     this.dndManager.dragManager.emitter.off('dragEnter', this.handleDragEnter);
     this.dndManager.dragManager.emitter.off('dragLeave', this.handleDragLeave);
-    this.dndManager.dragManager.emitter.off('dragMove', this.updateLaneInsertion);
+    this.dndManager.dragManager.emitter.off('dragMove', this.handleDragMove);
   }
 
   registerSortable(id: string, entity: Entity, el: HTMLElement, measureEl: HTMLElement) {
@@ -88,13 +97,20 @@ export class SortManager {
   hitboxDimensions = emptyDimensions;
 
   handleDragStart = ({ dragEntity, dragEntityMargin, dragOriginHitbox }: DragEventData) => {
-    const id = dragEntity?.entityId;
-    const haveDragEntity = id ? this.sortables.has(id) : null;
+    const source = this.sortables.get(dragEntity?.entityId);
 
-    if (!dragEntity || !haveDragEntity || !dragOriginHitbox) {
+    if (!dragEntity || !source || !dragOriginHitbox) {
       return;
     }
-    if (dragEntity.getData().masonryLane && dragEntity.getData().type === DataTypes.Lane) return;
+    if (dragEntity.getData().masonryLane && dragEntity.getData().type === DataTypes.Lane) {
+      const layout = this.masonryLayout?.current;
+      if (layout) {
+        this.masonryDrag = { source, layout };
+        layout.start(source[2]);
+        this.dndManager.dragManager.getMasonryDrop = this.getMasonryDrop;
+      }
+      return;
+    }
 
     this.setSortState(true);
     this.hitboxDimensions = getHitboxDimensions(dragOriginHitbox, dragEntityMargin);
@@ -167,14 +183,48 @@ export class SortManager {
     dragPosition,
     dragOriginHitbox,
     dragEntity,
+    dropAnimation,
+    masonryInsertionIndex,
   }: DragEventData) => {
     this.clearLaneInsertion();
+    if (dragEntity && this.masonryDrag?.source[0].entityId === dragEntity.entityId) {
+      const { source, layout } = this.masonryDrag;
+      if (!dropAnimation) {
+        this.clearMasonryDrag(true);
+        return;
+      }
+
+      const index = masonryInsertionIndex;
+      const [from] = dragEntity.getPath();
+      const { win } = this.dndManager;
+      this.dragEndTimeout = win.setTimeout(() => {
+        try {
+          if (
+            index !== from &&
+            index !== from + 1 &&
+            this.masonryLayout.current === layout &&
+            this.sortables.get(dragEntity.entityId) === source
+          ) {
+            this.dndManager.onDrop(dragEntity, { ...dragEntity, getPath: () => [index] });
+          }
+        } finally {
+          // Let the committed lane order render before removing the preview offsets.
+          win.queueMicrotask(() => this.clearMasonryDrag(false));
+        }
+      }, dropAnimation.duration);
+      return;
+    }
+
+    if (masonryInsertionIndex !== undefined) {
+      this.resetSelf({ maintainHidden: false });
+      return;
+    }
+
     if (this.isMasonryLaneDrop(dragEntity, primaryIntersection)) {
-      const side = getLaneInsertion(primaryIntersection, dragPosition);
-      const [index] = primaryIntersection.getPath();
+      const index = this.getMasonryInsertionIndex(primaryIntersection, dragPosition);
       this.dndManager.onDrop(dragEntity, {
         ...primaryIntersection,
-        getPath: () => [index + (side === 'after' ? 1 : 0)],
+        getPath: () => [index],
       });
       return;
     }
@@ -379,11 +429,43 @@ export class SortManager {
     this.laneInsertionTarget = undefined;
   }
 
-  private updateLaneInsertion = ({
-    dragEntity,
-    primaryIntersection,
-    dragPosition,
-  }: DragEventData) => {
+  private getMasonryInsertionIndex(target: Entity, pointer: DragEventData['dragPosition']) {
+    return target.getPath()[0] + (getLaneInsertion(target, pointer) === 'after' ? 1 : 0);
+  }
+
+  private clearMasonryDrag(animate: boolean) {
+    const { dragManager } = this.dndManager;
+    if (dragManager.getMasonryDrop === this.getMasonryDrop) {
+      dragManager.getMasonryDrop = undefined;
+    }
+    this.masonryDrag?.layout.clear(animate);
+    this.masonryDrag = undefined;
+  }
+
+  private getMasonryDrop = (data: DragEventData) => this.updateMasonryPreview(data, true);
+
+  private updateMasonryPreview(
+    { dragEntity, dragOrigin, dragOriginHitbox, dragPosition }: DragEventData,
+    release = false
+  ) {
+    const { source, layout } = this.masonryDrag;
+    if (
+      this.masonryLayout.current !== layout ||
+      this.sortables.get(dragEntity.entityId) !== source
+    ) {
+      return;
+    }
+
+    const pointer = this.dndManager.dragManager.scrollIntersection ? undefined : dragPosition;
+    return layout.preview(pointer, dragOrigin.y - dragOriginHitbox[1], release);
+  }
+
+  private handleDragMove = (data: DragEventData) => {
+    const { dragEntity, primaryIntersection, dragPosition } = data;
+    if (this.masonryDrag && this.masonryDrag.source[0].entityId === dragEntity?.entityId) {
+      this.updateMasonryPreview(data);
+      return;
+    }
     if (!this.isMasonryLaneDrop(dragEntity, primaryIntersection)) return;
 
     const [, , lane] = this.sortables.get(primaryIntersection.entityId);

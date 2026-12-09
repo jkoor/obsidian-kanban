@@ -49,6 +49,8 @@ export function DragOverlay({ children }: DragOverlayProps) {
     if (!dndManager) return;
 
     let dragOriginHitbox: Hitbox = emptyHitbox;
+    let dropTimeout: number;
+    const { win } = dndManager;
 
     const dragStart = ({
       dragEntity,
@@ -59,6 +61,7 @@ export function DragOverlay({ children }: DragOverlayProps) {
       if (!dragEntity || !dragPosition || !dragOrigin) {
         return;
       }
+      win.clearTimeout(dropTimeout);
       dragOriginHitbox = dragEntity.getHitbox();
       setDragEntity(dragEntity);
       setStyles(getDragOverlayStyles(dragPosition, dragOrigin, dragOriginHitbox, dragEntityMargin));
@@ -77,19 +80,26 @@ export function DragOverlay({ children }: DragOverlayProps) {
       primaryIntersection,
       dragPosition,
       dragEntityMargin,
+      dropAnimation,
     }: DragEventData) => {
       const reorderedLane =
         dragEntity?.getData().type === DataTypes.Lane && primaryIntersection?.getData().masonryLane;
-      if (!reorderedLane && primaryIntersection && dragPosition && dragOrigin) {
-        const dropHitbox = primaryIntersection.getHitbox();
-        const dropDestination = {
+      if (
+        (dropAnimation || (!reorderedLane && primaryIntersection)) &&
+        dragPosition &&
+        dragOrigin
+      ) {
+        const dropHitbox = primaryIntersection?.getHitbox();
+        const dropDestination = dropAnimation?.destination ?? {
           x: dropHitbox[0],
           y: dropHitbox[1],
         };
-        const dropDuration = getDropDuration({
-          position: dragPosition,
-          destination: dropDestination,
-        });
+        const dropDuration =
+          dropAnimation?.duration ??
+          getDropDuration({
+            position: dragPosition,
+            destination: dropDestination,
+          });
 
         const transition = transitions.drop(dropDuration);
         const transform = transforms.drop(dropDestination);
@@ -105,7 +115,7 @@ export function DragOverlay({ children }: DragOverlayProps) {
           )
         );
 
-        activeWindow.setTimeout(() => {
+        dropTimeout = win.setTimeout(() => {
           setDragEntity(undefined);
           setStyles(undefined);
         }, dropDuration);
@@ -121,6 +131,7 @@ export function DragOverlay({ children }: DragOverlayProps) {
     emitter.on('dragEnd', dragEnd);
 
     return () => {
+      win.clearTimeout(dropTimeout);
       emitter.off('dragStart', dragStart);
       emitter.off('dragMove', dragMove);
       emitter.off('dragEnd', dragEnd);
@@ -139,19 +150,26 @@ export function useIsAnythingDragging() {
   const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
-    const onDragStart = () => setIsDragging(true);
-    const onDragEnd = ({ primaryIntersection, dragPosition }: DragEventData) => {
+    let dropTimeout: number;
+    const { win } = dndManager;
+    const onDragStart = () => {
+      win.clearTimeout(dropTimeout);
+      setIsDragging(true);
+    };
+    const onDragEnd = ({ primaryIntersection, dragPosition, dropAnimation }: DragEventData) => {
       const dropHitbox = primaryIntersection?.getHitbox() || [0, 0];
       const dropDestination = {
         x: dropHitbox[0],
         y: dropHitbox[1],
       };
-      const dropDuration = getDropDuration({
-        position: dragPosition || dropDestination,
-        destination: dropDestination,
-      });
+      const dropDuration =
+        dropAnimation?.duration ??
+        getDropDuration({
+          position: dragPosition || dropDestination,
+          destination: dropDestination,
+        });
 
-      activeWindow.setTimeout(() => setIsDragging(false), dropDuration);
+      dropTimeout = win.setTimeout(() => setIsDragging(false), dropDuration);
     };
 
     const { emitter } = dndManager.dragManager;
@@ -160,6 +178,7 @@ export function useIsAnythingDragging() {
     emitter.on('dragEnd', onDragEnd);
 
     return () => {
+      win.clearTimeout(dropTimeout);
       emitter.off('dragStart', onDragStart);
       emitter.off('dragEnd', onDragEnd);
     };

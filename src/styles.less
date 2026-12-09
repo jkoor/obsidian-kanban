@@ -311,6 +311,8 @@ button.kanban-plugin__search-cancel-button .kanban-plugin__icon {
 .kanban-plugin__wrap-lanes {
   > .kanban-plugin__board {
     min-height: 0;
+    overflow-anchor: none;
+    scrollbar-gutter: stable;
 
     > div {
       box-sizing: border-box;
@@ -319,6 +321,19 @@ button.kanban-plugin__search-cancel-button .kanban-plugin__icon {
       height: var(--masonry-height, auto);
       gap: 10px;
       padding-inline-end: 1rem;
+
+      &[data-masonry-preview]::after {
+        content: '';
+        position: absolute;
+        inset-inline-start: var(--masonry-preview-x);
+        inset-block-start: var(--masonry-preview-y);
+        box-sizing: border-box;
+        width: var(--masonry-lane-width);
+        height: var(--masonry-preview-height);
+        border: 2px dashed var(--interactive-accent);
+        border-radius: var(--radius-m);
+        pointer-events: none;
+      }
     }
   }
 
@@ -1766,6 +1781,13 @@ body:not(.native-scrollbars) .kanban-plugin__scroll-container::-webkit-scrollbar
   position: fixed;
   top: 0;
   left: 0;
+
+  &.kanban-plugin__masonry-drag > .kanban-plugin__lane-wrapper {
+    width: 100%;
+    max-height: none;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .kanban-plugin__loading {

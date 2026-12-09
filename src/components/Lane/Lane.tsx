@@ -125,9 +125,16 @@ function DraggableLaneRaw({
   const dropData = useMemo(
     () =>
       wrapLanes
-        ? { ...lane, accepts: laneAccepts, acceptsSort: laneSortAccepts, masonryLane: true }
+        ? {
+            ...lane,
+            accepts: laneAccepts,
+            acceptsSort: laneSortAccepts,
+            masonryLane: true,
+            masonryLaneCollapsed: isCollapsed,
+            masonryLaneSearch: search,
+          }
         : lane,
-    [wrapLanes, lane]
+    [wrapLanes, lane, isCollapsed, search]
   );
   const CollapsedDropArea = !isCollapsed || isStatic ? Fragment : Droppable;
   const dropAreaProps: DraggableProps = useMemo(() => {

@@ -7,7 +7,7 @@ import { DataTypes } from 'src/components/types';
 
 import { DndManagerContext } from '../components/context';
 import { Coordinates, Entity, Hitbox, Side } from '../types';
-import { rafThrottle } from '../util/animation';
+import { getDropDuration, rafThrottle } from '../util/animation';
 import { createHTMLDndEntity } from '../util/createHTMLDndEntity';
 import {
   adjustHitboxForMovement,
@@ -27,6 +27,8 @@ export interface DragEventData {
   primaryIntersection?: Entity;
   nextIntersection?: Entity;
   scrollIntersections?: [Entity, number][];
+  dropAnimation?: { destination: Coordinates; duration: number };
+  masonryInsertionIndex?: number;
 }
 
 export interface ScrollEventData extends DragEventData {
@@ -51,6 +53,7 @@ export class DragManager {
 
   primaryIntersection?: Entity;
   scrollIntersection?: [Entity, number];
+  getMasonryDrop?: (data: DragEventData) => { index: number; destination: Coordinates } | undefined;
 
   isHTMLDragging: boolean = false;
   dragOverTimeout: number = 0;
@@ -123,6 +126,12 @@ export class DragManager {
     this.emitter.emit('dragMove', this.getDragEventData());
   }
 
+  refreshMasonryDrag() {
+    if (!this.getMasonryDrop) return;
+    this.calculateDragIntersect();
+    this.emitter.emit('dragMove', this.getDragEventData());
+  }
+
   dragMoveHTML(e: DragEvent) {
     this.dragPosition = { x: e.pageX, y: e.pageY };
     this.emitter.emit('dragMove', this.getDragEventData());
@@ -130,8 +139,27 @@ export class DragManager {
   }
 
   dragEnd(e: PointerEvent) {
-    if (e?.type === 'pointercancel') this.leaveIntersection();
-    this.emitter.emit('dragEnd', this.getDragEventData());
+    const canceled = e?.type === 'pointercancel';
+    if (canceled) {
+      this.leaveIntersection();
+    } else if (e && this.getMasonryDrop) {
+      // A pointer release can arrive before the last throttled pointer move.
+      this.dragPosition = { x: e.pageX, y: e.pageY };
+      this.calculateDragIntersect(false);
+    }
+
+    const data: DragEventData = this.getDragEventData();
+    const drop = canceled ? undefined : this.getMasonryDrop?.(data);
+    if (drop) {
+      const { index, destination } = drop;
+      data.masonryInsertionIndex = index;
+      data.dropAnimation = {
+        destination,
+        duration: getDropDuration({ position: data.dragPosition, destination }),
+      };
+    }
+    this.getMasonryDrop = undefined;
+    this.emitter.emit('dragEnd', data);
     this.dragEntityMargin = undefined;
     this.dragEntity = undefined;
     this.dragEntityId = undefined;
@@ -168,7 +196,7 @@ export class DragManager {
     this.dragOverTimeout = this.win.setTimeout(callback, 351);
   }
 
-  calculateDragIntersect() {
+  calculateDragIntersect(canStartScroll = true) {
     if (!this.dragEntity || !this.dragPosition || !this.dragOrigin || !this.dragOriginHitbox) {
       return;
     }
@@ -192,15 +220,15 @@ export class DragManager {
     this.scrollEntities.forEach((entity) => {
       const data = entity.getData();
 
-      if (win === data.win && data.accepts.includes(type)) {
+      if (
+        (canStartScroll || entity === this.scrollIntersection?.[0]) &&
+        win === data.win &&
+        data.accepts.includes(type)
+      ) {
         scrollEntities.push(entity);
         scrollHitboxes.push(entity.getHitbox());
       }
     });
-
-    if (hitboxEntities.length === 0 && scrollEntities.length === 0) {
-      return;
-    }
 
     const dragHitbox = adjustHitboxForMovement(
       this.dragOriginHitbox,
@@ -485,6 +513,7 @@ export function useDragHandle(
       const onEnd = (e: PointerEvent) => {
         if (e.pointerId !== pointerId) return;
         win.clearTimeout(longPressTimeout);
+        onMove.cancel();
         isDragging = false;
 
         dndManager.dragManager.dragEnd(e);

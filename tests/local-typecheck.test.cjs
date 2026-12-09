@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
 const { createRequire } = require('node:module');
 const path = require('node:path');
 const { after, test } = require('node:test');
@@ -116,7 +117,10 @@ const { outputFiles } = buildSync({
       export { getDefaultLocale } from './src/components/Editor/datePickerLocale';
       export { bindEditorClickOutside } from './src/components/Editor/useEditorClickOutside';
       export { maybeCompleteForMove } from './src/components/helpers';
+      export { findMasonryInsertion, getMasonryInsertionSlots, getMasonryPreviewOrder, positionMasonryLanes } from './src/components/Lane/masonryLayout';
       export { DragManager } from './src/dnd/managers/DragManager';
+      export { ScrollManager } from './src/dnd/managers/ScrollManager';
+      export { SortManager } from './src/dnd/managers/SortManager';
       export { getLaneInsertion } from './src/dnd/util/hitbox';
       export { moveEntity } from './src/dnd/util/data';
       export { getBoardModifiers } from './src/helpers/boardModifiers';
@@ -403,6 +407,206 @@ test('chooses the insertion side within the targeted masonry lane', () => {
   const target = { getHitbox: () => [240, 160, 470, 360] };
   assert.equal(getLaneInsertion(target, { x: 350, y: 180 }), 'before');
   assert.equal(getLaneInsertion(target, { x: 350, y: 350 }), 'after');
+});
+
+test('positions masonry previews using each lane height and matches saved insertion order', () => {
+  const { getMasonryPreviewOrder, moveEntity, positionMasonryLanes } = defaultKanban;
+  const tracks = { count: 2, width: 100, gap: 10, start: 16, top: 16, bottom: 16 };
+  const heights = [60, 120, 80, 40];
+  const base = positionMasonryLanes(heights, tracks);
+  const previewOrder = getMasonryPreviewOrder(heights, 0, 4);
+  const preview = positionMasonryLanes(previewOrder, tracks);
+
+  assert.deepEqual(base, {
+    positions: [{ x: 16, y: 16 }, { x: 126, y: 16 }, { x: 16, y: 86 }, { x: 126, y: 146 }],
+    height: 202,
+  });
+  assert.deepEqual(preview, {
+    positions: [{ x: 16, y: 16 }, { x: 126, y: 16 }, { x: 16, y: 146 }, { x: 126, y: 106 }],
+    height: 202,
+  });
+  assert.deepEqual(positionMasonryLanes(previewOrder, { ...tracks, count: 1 }), {
+    positions: [{ x: 16, y: 16 }, { x: 16, y: 146 }, { x: 16, y: 236 }, { x: 16, y: 286 }],
+    height: 362,
+  });
+  assert.deepEqual(positionMasonryLanes([], tracks), { positions: [], height: 32 });
+
+  const lanes = Array.from({ length: 30 }, (_, id) => ({ id }));
+  for (let from = 0; from < lanes.length; from++) {
+    for (let to = 0; to <= lanes.length; to++) {
+      assert.deepEqual(
+        getMasonryPreviewOrder(lanes, from, to),
+        moveEntity({ children: lanes }, [from], [to]).children
+      );
+    }
+  }
+  assert.deepEqual(lanes.map(({ id }) => id), Array.from({ length: 30 }, (_, index) => index));
+});
+
+test('chooses the closest actual masonry slot in the pointed track even if the old target was elsewhere', () => {
+  const { findMasonryInsertion, getMasonryInsertionSlots, getMasonryPreviewOrder, positionMasonryLanes } = defaultKanban;
+  const tracks = { count: 2, width: 220, gap: 10, start: 16, top: 16, bottom: 16 };
+  const heights = [600, 60, 600, 60, 60, 60];
+  const slots = getMasonryInsertionSlots(heights, 0, tracks);
+  assert.equal(findMasonryInsertion(slots, 1, 1100), 6);
+  assert.equal(findMasonryInsertion(slots, 0, 127), 5);
+  assert.equal(findMasonryInsertion(slots, 0, 52, 0), 0);
+  assert.equal(findMasonryInsertion(slots, 0, 61, 0), 3);
+  for (const [sourceIndex, height] of heights.entries()) {
+    for (const slot of getMasonryInsertionSlots(heights, sourceIndex, tracks)) {
+      const preview = positionMasonryLanes(getMasonryPreviewOrder(heights, sourceIndex, slot.index), tracks);
+      const finalIndex = slot.index > sourceIndex ? slot.index - 1 : slot.index;
+      assert.deepEqual(slot.position, preview.positions[finalIndex], `source ${height}, slot ${slot.index}`);
+    }
+  }
+});
+
+function startMasonryDrag(t) {
+  const { DragManager, SortManager } = defaultKanban;
+  const timers = new Map();
+  let timerId = 0;
+  const win = {
+    setTimeout(callback, duration) {
+      timers.set(++timerId, { callback, duration });
+      return timerId;
+    },
+    clearTimeout: (id) => timers.delete(id),
+    queueMicrotask,
+  };
+  const emitter = new EventEmitter();
+  const lane = (entityId, index, hitbox) => ({
+    entityId,
+    scopeId: 'pane',
+    getPath: () => [index],
+    getHitbox: () => hitbox,
+    getData: () => ({ type: 'lane', masonryLane: true, acceptsSort: ['lane'], accepts: [], win }),
+  });
+  const source = lane('source', 0, [0, 0, 100, 100]);
+  const target = lane('target', 1, [120, 0, 220, 200]);
+  const entities = new Map([source, target].map((entity) => [entity.entityId, entity]));
+  const dragManager = new DragManager(win, emitter, entities, new Map());
+  const onDrop = t.mock.fn();
+  const start = t.mock.fn();
+  const preview = t.mock.fn((pointer) => {
+    if (!pointer || pointer.x > 220) return;
+    return { index: pointer.y < 100 ? 0 : 2, destination: { x: 16, y: 120 } };
+  });
+  const clear = t.mock.fn();
+  const sortManager = new SortManager({ dragManager, onDrop, win }, 'horizontal', undefined, {
+    current: { start, preview, clear },
+  });
+  const sourceWrapper = {};
+  for (const [entity, wrapper] of [[source, sourceWrapper], [target, {}]]) {
+    const element = { style: { getPropertyValue() {}, setProperty() {} } };
+    sortManager.registerSortable(entity.entityId, entity, element, wrapper);
+  }
+
+  dragManager.dragEntity = source;
+  dragManager.dragOrigin = { x: 15, y: 20 };
+  dragManager.dragPosition = dragManager.dragOrigin;
+  dragManager.dragOriginHitbox = source.getHitbox();
+  emitter.emit('dragStart', dragManager.getDragEventData());
+  assert.deepEqual(start.mock.calls[0].arguments, [sourceWrapper]);
+  const onEnd = t.mock.fn();
+  emitter.on('dragEnd', onEnd);
+  return { dragManager, onDrop, preview, clear, timers, source, sourceWrapper, onEnd, sortManager };
+}
+
+test('masonry release uses the last pointer position and commits once after the overlay lands', async (t) => {
+  const { dragManager, onDrop, preview, clear, timers, source, onEnd } = startMasonryDrag(t);
+  dragManager.dragMove({ pageX: 150, pageY: 50 });
+  assert.deepEqual(preview.mock.calls.at(-1).arguments, [{ x: 150, y: 50 }, 20, false]);
+  dragManager.dragEnd({ type: 'pointerup', pageX: 150, pageY: 150 });
+  assert.deepEqual(preview.mock.calls.at(-1).arguments, [{ x: 150, y: 150 }, 20, true]);
+  const { destination, duration } = onEnd.mock.calls[0].arguments[0].dropAnimation;
+  assert.deepEqual(destination, { x: 16, y: 120 });
+  assert.equal(onDrop.mock.callCount(), 0);
+  assert.equal(timers.size, 1);
+  const [timer] = timers.values();
+  assert.equal(timer.duration, duration);
+  timer.callback();
+  await Promise.resolve();
+  assert.equal(onDrop.mock.callCount(), 1);
+  assert.equal(onDrop.mock.calls[0].arguments[0], source);
+  assert.deepEqual(onDrop.mock.calls[0].arguments[1].getPath(), [2]);
+  assert.deepEqual(clear.mock.calls[0].arguments, [false]);
+});
+
+test('masonry cancellation and invalid release clear the preview without committing', (t) => {
+  for (const type of ['pointercancel', 'pointerup']) {
+    const { dragManager, onDrop, clear, timers, onEnd } = startMasonryDrag(t);
+    dragManager.dragMove({ pageX: 150, pageY: 150 });
+    dragManager.dragEnd({ type, pageX: 230, pageY: 150 });
+    assert.equal(onEnd.mock.calls[0].arguments[0].dropAnimation, undefined);
+    assert.deepEqual(clear.mock.calls[0].arguments, [true]);
+    assert.equal(onDrop.mock.callCount(), 0);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test('masonry release to the same position skips the write', async (t) => {
+  const { dragManager, onDrop, clear, timers } = startMasonryDrag(t);
+  dragManager.dragEnd({ type: 'pointerup', pageX: 150, pageY: 25 });
+  const [timer] = timers.values();
+  timer.callback();
+  await Promise.resolve();
+  assert.equal(onDrop.mock.callCount(), 0);
+  assert.deepEqual(clear.mock.calls[0].arguments, [false]);
+});
+
+test('masonry release keeps the preview when a longer layout makes its scroll edge eligible again', (t) => {
+  const { dragManager, onEnd } = startMasonryDrag(t);
+  const pointer = { pageX: 150, pageY: 175 };
+  dragManager.dragMove(pointer);
+  dragManager.scrollEntities.set('bottom', {
+    entityId: 'bottom',
+    getData: () => ({ accepts: ['lane'], side: 'bottom', win: dragManager.win }),
+    getHitbox: () => [0, 165, 250, 200],
+  });
+  const onScroll = t.mock.fn();
+  dragManager.emitter.on('beginDragScroll', onScroll);
+  dragManager.dragEnd({ ...pointer, type: 'pointerup' });
+  assert.equal(onScroll.mock.callCount(), 0);
+  assert.equal(onEnd.mock.calls[0].arguments[0].masonryInsertionIndex, 2);
+});
+
+test('only the active scroll container refreshes the stationary masonry preview at its edge', (t) => {
+  const { ScrollManager } = defaultKanban;
+  const emitter = new EventEmitter();
+  const refreshMasonryDrag = t.mock.fn();
+  const dnd = { dragManager: { emitter, refreshMasonryDrag } };
+  const origin = new ScrollManager(dnd, 'origin', ['lane'], null);
+  const other = new ScrollManager(dnd, 'other', ['lane'], null);
+  const requestAnimationFrame = t.mock.fn(() => 1);
+  const win = { requestAnimationFrame };
+  for (const manager of [origin, other]) {
+    manager.scrollState = { x: 0, y: 95, maxX: 0, maxY: 100 };
+    manager.scrollEl = {
+      win,
+      scrollLeft: 0,
+      scrollTop: 95,
+      scrollWidth: 300,
+      scrollHeight: 500,
+      offsetWidth: 300,
+      offsetHeight: 400,
+      scrollBy() { this.scrollTop = 99.5; },
+    };
+    manager.handleEntityRegistration = () => {};
+    manager.bindScrollHandlers();
+  }
+  const scrollEvent = {
+    scrollEntityId: origin.getId('bottom'),
+    scrollEntitySide: 'bottom',
+    scrollStrength: 10,
+  };
+  emitter.emit('beginDragScroll', scrollEvent);
+  emitter.emit('beginDragScroll', scrollEvent);
+  assert.equal(other.activeScroll.size, 0);
+  assert.equal(requestAnimationFrame.mock.callCount(), 1);
+  requestAnimationFrame.mock.calls[0].arguments[0]();
+  assert.equal(origin.activeScroll.size, 0);
+  assert.equal(refreshMasonryDrag.mock.callCount(), 1);
+  assert.equal(requestAnimationFrame.mock.callCount(), 1);
 });
 
 test('discards a hovered drop target when drag scrolling starts', () => {

@@ -181,23 +181,20 @@ export class ScrollManager {
   }
 
   bindScrollHandlers() {
-    sides.forEach((side) => {
-      const id = this.getId(side);
-      this.dndManager.dragManager.emitter.on('beginDragScroll', this.handleBeginDragScroll, id);
-      this.dndManager.dragManager.emitter.on('updateDragScroll', this.handleUpdateDragScroll, id);
-      this.dndManager.dragManager.emitter.on('endDragScroll', this.handleEndDragScroll, id);
-      this.dndManager.dragManager.emitter.on('dragEnd', this.onDragEnd);
-    });
+    const { emitter } = this.dndManager.dragManager;
+    emitter.on('beginDragScroll', this.handleBeginDragScroll);
+    emitter.on('updateDragScroll', this.handleUpdateDragScroll);
+    emitter.on('endDragScroll', this.handleEndDragScroll);
+    emitter.on('dragEnd', this.onDragEnd);
   }
 
   unbindScrollHandlers() {
-    sides.forEach((side) => {
-      const id = this.getId(side);
-      this.dndManager.dragManager.emitter.off('beginDragScroll', this.handleBeginDragScroll, id);
-      this.dndManager.dragManager.emitter.off('updateDragScroll', this.handleUpdateDragScroll, id);
-      this.dndManager.dragManager.emitter.off('endDragScroll', this.handleEndDragScroll, id);
-      this.dndManager.dragManager.emitter.off('dragEnd', this.onDragEnd);
-    });
+    const { emitter } = this.dndManager.dragManager;
+    emitter.off('beginDragScroll', this.handleBeginDragScroll);
+    emitter.off('updateDragScroll', this.handleUpdateDragScroll);
+    emitter.off('endDragScroll', this.handleEndDragScroll);
+    emitter.off('dragEnd', this.onDragEnd);
+    this.onDragEnd();
   }
 
   onScroll = () => {
@@ -209,44 +206,60 @@ export class ScrollManager {
 
   onDragEnd = () => {
     this.activeScroll.clear();
+    this.scrollEl.win.cancelAnimationFrame(this.scrollFrame);
+    this.scrollFrame = 0;
   };
 
-  handleBeginDragScroll = ({ scrollEntitySide, scrollStrength }: ScrollEventData) => {
+  handleBeginDragScroll = ({
+    scrollEntityId,
+    scrollEntitySide,
+    scrollStrength,
+  }: ScrollEventData) => {
+    if (scrollEntityId !== this.getId(scrollEntitySide)) return;
     if (this.isDoneScrolling(scrollEntitySide)) return;
 
     this.activeScroll.set(scrollEntitySide, scrollStrength);
     this.handleDragScroll();
   };
 
-  handleUpdateDragScroll = ({ scrollEntitySide, scrollStrength }: ScrollEventData) => {
+  handleUpdateDragScroll = ({
+    scrollEntityId,
+    scrollEntitySide,
+    scrollStrength,
+  }: ScrollEventData) => {
+    if (scrollEntityId !== this.getId(scrollEntitySide)) return;
     if (this.isDoneScrolling(scrollEntitySide)) return;
 
     this.activeScroll.set(scrollEntitySide, scrollStrength);
   };
 
-  handleEndDragScroll = ({ scrollEntitySide }: ScrollEventData) => {
+  handleEndDragScroll = ({ scrollEntityId, scrollEntitySide }: ScrollEventData) => {
+    if (scrollEntityId !== this.getId(scrollEntitySide)) return;
     this.activeScroll.delete(scrollEntitySide);
   };
 
   isDoneScrolling(side: Side) {
+    // The scroll position can be fractional while the scroll extent is rounded.
     switch (side) {
       case 'top':
-        return this.scrollState.y === 0;
+        return this.scrollState.y <= 1;
       case 'right':
-        return this.scrollState.x === this.scrollState.maxX;
+        return this.scrollState.x >= this.scrollState.maxX - 1;
       case 'bottom':
-        return this.scrollState.y === this.scrollState.maxY;
+        return this.scrollState.y >= this.scrollState.maxY - 1;
       case 'left':
-        return this.scrollState.x === 0;
+        return this.scrollState.x <= 1;
     }
   }
 
   handleDragScroll() {
-    if (this.activeScroll.size === 0) {
+    if (this.scrollFrame || this.activeScroll.size === 0) {
       return;
     }
 
-    this.scrollEl.win.requestAnimationFrame(() => {
+    this.scrollFrame = this.scrollEl.win.requestAnimationFrame(() => {
+      this.scrollFrame = 0;
+      if (this.activeScroll.size === 0) return;
       const scrollBy = {
         left: 0,
         top: 0,
@@ -268,6 +281,10 @@ export class ScrollManager {
       this.scrollEl.scrollBy(scrollBy);
       this.scrollState = getElementScrollOffsets(this.scrollEl);
       this.handleEntityRegistration();
+      this.activeScroll.forEach((_, side) => {
+        if (this.isDoneScrolling(side)) this.activeScroll.delete(side);
+      });
+      if (this.activeScroll.size === 0) this.dndManager.dragManager.refreshMasonryDrag();
       this.handleDragScroll();
     });
   }

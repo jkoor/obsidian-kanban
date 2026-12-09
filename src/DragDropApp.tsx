@@ -5,7 +5,7 @@ import { JSX, createPortal, memo, useCallback, useMemo } from 'preact/compat';
 import { KanbanView } from './KanbanView';
 import { DraggableItem } from './components/Item/Item';
 import { DraggableLane } from './components/Lane/Lane';
-import { KanbanContext } from './components/context';
+import { KanbanContext, SearchContext } from './components/context';
 import { c, maybeCompleteForMove } from './components/helpers';
 import { Board, DataTypes, Item, Lane } from './components/types';
 import { DndContext } from './dnd/components/DndContext';
@@ -267,7 +267,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
         {...portals}
         <DragOverlay>
           {(entity, styles) => {
-            const [data, context] = useMemo(() => {
+            const [data, context, overlayData] = useMemo(() => {
               if (entity.scopeId === 'htmldnd') {
                 return [null, null];
               }
@@ -288,7 +288,8 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                   boardModifiers,
                   filePath,
                 },
-              ];
+                overlayData,
+              ] as const;
             }, [entity]);
 
             if (data?.type === DataTypes.Lane) {
@@ -299,6 +300,8 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                 context?.view.viewSettings['list-collapse'] ||
                 context?.stateManager.getSetting('list-collapse');
               const laneIndex = entity.getPath().last();
+              const masonryLane = overlayData.masonryLane;
+              const vertical = masonryLane || boardView === 'list';
 
               return (
                 <KanbanContext.Provider value={context}>
@@ -306,19 +309,29 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                     className={classcat([
                       c('drag-container'),
                       {
-                        [c('horizontal')]: boardView !== 'list',
-                        [c('vertical')]: boardView === 'list',
+                        [c('horizontal')]: !vertical,
+                        [c('vertical')]: vertical,
+                        [c('masonry-drag')]: masonryLane,
                       },
                     ])}
                     style={styles}
                   >
-                    <DraggableLane
-                      lane={data as Lane}
-                      laneIndex={laneIndex}
-                      isStatic={true}
-                      isCollapsed={!!collapseState[laneIndex]}
-                      collapseDir={boardView === 'list' ? 'vertical' : 'horizontal'}
-                    />
+                    <SearchContext.Provider
+                      value={masonryLane ? overlayData.masonryLaneSearch : null}
+                    >
+                      <DraggableLane
+                        lane={data as Lane}
+                        laneIndex={laneIndex}
+                        isStatic={true}
+                        isCollapsed={
+                          masonryLane
+                            ? overlayData.masonryLaneCollapsed
+                            : !!collapseState[laneIndex]
+                        }
+                        collapseDir={vertical ? 'vertical' : 'horizontal'}
+                        wrapLanes={masonryLane}
+                      />
+                    </SearchContext.Provider>
                   </div>
                 </KanbanContext.Provider>
               );

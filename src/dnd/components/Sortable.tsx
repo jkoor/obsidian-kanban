@@ -1,4 +1,6 @@
+import { RefObject } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { MasonryDragLayout } from 'src/components/Lane/useMasonryLayout';
 
 import { SortManager } from '../managers/SortManager';
 import { Axis, WithChildren } from '../types';
@@ -8,6 +10,7 @@ interface SortableProps extends WithChildren {
   axis: Axis;
   onSortChange?: (isSorting: boolean) => void;
   collapsePlaceholderOnLeave?: boolean;
+  masonryLayout?: RefObject<MasonryDragLayout>;
 }
 
 export function StaticSortable(props: SortableProps) {
@@ -19,6 +22,7 @@ export function Sortable({
   children,
   onSortChange,
   collapsePlaceholderOnLeave = false,
+  masonryLayout,
 }: SortableProps) {
   const dndManager = useContext(DndManagerContext);
   const managerRef = useRef<SortManager>();
@@ -28,7 +32,7 @@ export function Sortable({
         managerRef.current.destroy();
       }
 
-      const manager = new SortManager(dndManager, axis, onSortChange);
+      const manager = new SortManager(dndManager, axis, onSortChange, masonryLayout);
 
       managerRef.current = manager;
 
@@ -36,7 +40,7 @@ export function Sortable({
     }
 
     return null;
-  }, [dndManager, axis, onSortChange]);
+  }, [dndManager, axis, onSortChange, masonryLayout]);
 
   useEffect(() => {
     return () => managerRef.current?.destroy();
