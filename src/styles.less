@@ -314,19 +314,41 @@ button.kanban-plugin__search-cancel-button .kanban-plugin__icon {
 
     > div {
       box-sizing: border-box;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(~'min(100%, var(--lane-width))', 1fr));
+      position: relative;
+      display: block;
+      height: var(--masonry-height, auto);
       gap: 10px;
       padding-inline-end: 1rem;
     }
   }
 
   .kanban-plugin__lane-wrapper {
-    width: 100%;
+    position: absolute;
+    inset-inline-start: var(--masonry-lane-x, 0px);
+    inset-block-start: var(--masonry-lane-y, 0px);
+    width: var(--masonry-lane-width, 100%);
     min-width: 0;
     max-height: none;
     margin: 0;
     overflow-wrap: anywhere;
+
+    &[data-lane-insertion]::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--interactive-accent);
+      pointer-events: none;
+    }
+
+    &[data-lane-insertion='before']::before {
+      top: -7px;
+    }
+
+    &[data-lane-insertion='after']::before {
+      bottom: -7px;
+    }
   }
 
   > .kanban-plugin__lane-form-wrapper {

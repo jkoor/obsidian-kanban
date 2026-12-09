@@ -1,5 +1,6 @@
 import { JSX } from 'preact';
 import { CSSProperties, createPortal, useContext, useEffect, useState } from 'preact/compat';
+import { DataTypes } from 'src/components/types';
 
 import { DragEventData } from '../managers/DragManager';
 import { Coordinates, Entity, Hitbox } from '../types';
@@ -71,12 +72,15 @@ export function DragOverlay({ children }: DragOverlayProps) {
     };
 
     const dragEnd = ({
+      dragEntity,
       dragOrigin,
       primaryIntersection,
       dragPosition,
       dragEntityMargin,
     }: DragEventData) => {
-      if (primaryIntersection && dragPosition && dragOrigin) {
+      const reorderedLane =
+        dragEntity?.getData().type === DataTypes.Lane && primaryIntersection?.getData().masonryLane;
+      if (!reorderedLane && primaryIntersection && dragPosition && dragOrigin) {
         const dropHitbox = primaryIntersection.getHitbox();
         const dropDestination = {
           x: dropHitbox[0],

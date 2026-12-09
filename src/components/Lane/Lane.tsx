@@ -23,6 +23,7 @@ import { DataTypes, EditState, EditingState, Item, Lane } from '../types';
 import { LaneHeader } from './LaneHeader';
 
 const laneAccepts = [DataTypes.Item];
+const laneSortAccepts = [DataTypes.Lane];
 
 export interface DraggableLaneProps {
   lane: Lane;
@@ -121,16 +122,24 @@ function DraggableLaneRaw({
 
   const DroppableComponent = isStatic ? StaticDroppable : Droppable;
   const SortableComponent = isStatic ? StaticSortable : Sortable;
-  const dropData = useMemo(() => (wrapLanes ? { ...lane, accepts: [] } : lane), [wrapLanes, lane]);
+  const dropData = useMemo(
+    () =>
+      wrapLanes
+        ? { ...lane, accepts: laneAccepts, acceptsSort: laneSortAccepts, masonryLane: true }
+        : lane,
+    [wrapLanes, lane]
+  );
   const CollapsedDropArea = !isCollapsed || isStatic ? Fragment : Droppable;
   const dropAreaProps: DraggableProps = useMemo(() => {
     if (!isCollapsed || isStatic) return {} as any;
-    const data = {
-      id: generateInstanceId(),
-      type: 'lane',
-      accepts: [DataTypes.Item],
-      acceptsSort: wrapLanes ? [] : [DataTypes.Lane],
-    };
+    const data = wrapLanes
+      ? dropData
+      : {
+          id: generateInstanceId(),
+          type: 'lane',
+          accepts: laneAccepts,
+          acceptsSort: laneSortAccepts,
+        };
     return {
       elementRef: elementRef,
       measureRef: measureRef,
@@ -138,7 +147,7 @@ function DraggableLaneRaw({
       index: laneIndex,
       data: data,
     };
-  }, [isCollapsed, laneIndex, isStatic, wrapLanes]);
+  }, [isCollapsed, laneIndex, isStatic, wrapLanes, dropData]);
 
   return (
     <SortContext.Provider value={lane.data.sorted ?? null}>
@@ -161,7 +170,7 @@ function DraggableLaneRaw({
         >
           <CollapsedDropArea {...dropAreaProps}>
             <LaneHeader
-              bindHandle={wrapLanes ? undefined : bindHandle}
+              bindHandle={bindHandle}
               laneIndex={laneIndex}
               lane={lane}
               setIsItemInputVisible={isCompactPrepend ? setEditState : undefined}

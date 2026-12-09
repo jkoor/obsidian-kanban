@@ -247,7 +247,7 @@ export function closestCorners(entities: Entity[], target: Hitbox) {
 function centerOfRectangle(hitbox: Hitbox): Coordinates {
   return {
     x: (hitbox[0] + hitbox[2]) / 2,
-    y: (hitbox[1] + hitbox[2]) / 2,
+    y: (hitbox[1] + hitbox[3]) / 2,
   };
 }
 
@@ -299,6 +299,15 @@ export function getBestIntersect(
   const minValueIndex = getMinValueIndex(distances);
 
   return hits[minValueIndex] ? hits[minValueIndex] : null;
+}
+
+export function hitboxContains([left, top, right, bottom]: Hitbox, pointer: Coordinates) {
+  return pointer.x >= left && pointer.x <= right && pointer.y >= top && pointer.y <= bottom;
+}
+
+export function getLaneInsertion(target: Entity, pointer: Coordinates) {
+  const [, top, , bottom] = target.getHitbox();
+  return pointer.y < (top + bottom) / 2 ? 'before' : 'after';
 }
 
 export function getElementScrollOffsets(element: HTMLElement): ScrollState {

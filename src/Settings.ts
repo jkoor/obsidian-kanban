@@ -345,17 +345,27 @@ export class SettingsManager {
           });
       });
 
+    const wrapSetting = new Setting(contentEl)
+      .setName(t('Wrap lists'))
+      .setDesc(t('Stack lists independently in a masonry layout and scroll vertically.'));
+    let wrapToggle: ToggleComponent;
+    wrapSetting.addToggle((toggle) => {
+      wrapToggle = toggle;
+      const [value, globalValue] = this.getSetting('wrap-lanes', local);
+      toggle.setValue((value ?? globalValue) === true).onChange((value) => {
+        this.applySettingsUpdate({ 'wrap-lanes': { $set: value } });
+      });
+    });
     if (local) {
-      new Setting(contentEl)
-        .setName(t('Wrap lists'))
-        .setDesc(t('Arrange lists in rows and scroll the board vertically.'))
-        .addToggle((toggle) => {
-          toggle.setValue(this.settings['wrap-lanes'] === true).onChange((value) => {
-            this.applySettingsUpdate(
-              value ? { 'wrap-lanes': { $set: true } } : { $unset: ['wrap-lanes'] }
-            );
-          });
-        });
+      wrapSetting.addExtraButton((button) =>
+        button
+          .setIcon('lucide-rotate-ccw')
+          .setTooltip(t('Reset to default'))
+          .onClick(() => {
+            wrapToggle.setValue(this.plugin.settings['wrap-lanes'] === true);
+            this.applySettingsUpdate({ $unset: ['wrap-lanes'] });
+          })
+      );
     }
 
     new Setting(contentEl)

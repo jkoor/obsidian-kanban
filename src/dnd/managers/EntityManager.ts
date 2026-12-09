@@ -178,6 +178,8 @@ export class EntityManager {
       getData() {
         return {
           ...manager.getEntityData(),
+          masonryLane:
+            manager.getEntityData().masonryLane || manager.parent?.getEntityData().masonryLane,
           sortAxis: manager.sortManager?.axis,
           win: getParentWindow(manager.measureNode),
         };

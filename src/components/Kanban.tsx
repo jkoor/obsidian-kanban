@@ -17,6 +17,7 @@ import { frontmatterKey } from '../parsers/common';
 import { Icon } from './Icon/Icon';
 import { Lanes } from './Lane/Lane';
 import { LaneForm } from './Lane/LaneForm';
+import { useMasonryLayout } from './Lane/useMasonryLayout';
 import { TableView } from './Table/Table';
 import { KanbanContext, SearchContext } from './context';
 import { baseClassName, c, useSearchValue } from './helpers';
@@ -51,6 +52,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   const isAnythingDragging = useIsAnythingDragging();
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const lanesRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>('');
@@ -66,9 +68,13 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   const tagColors = stateManager.useSetting('tag-colors');
   const laneWidth = stateManager.useSetting('lane-width');
   const boardView = view.useViewState(frontmatterKey);
+  const defaultWrapLanes = stateManager.getGlobalSetting('wrap-lanes');
   const wrapLanes =
-    boardData?.data.settings['wrap-lanes'] === true && boardView !== 'list' && boardView !== 'table';
+    (boardData?.data.settings['wrap-lanes'] ?? defaultWrapLanes) === true &&
+    boardView !== 'list' &&
+    boardView !== 'table';
   const isVertical = wrapLanes || boardView === 'list';
+  useMasonryLayout(lanesRef, wrapLanes && !!boardData && !boardData.data.errors.length, laneWidth);
 
   const closeLaneForm = useCallback(() => {
     if (stateManager.state?.children.length > 0) {
@@ -290,11 +296,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 ])}
                 triggerTypes={boardScrollTriggers}
               >
-                <div
-                  style={
-                    wrapLanes && laneWidth > 0 ? { '--lane-width': `${laneWidth}px` } : undefined
-                  }
-                >
+                <div ref={lanesRef}>
                   <Sortable axis={axis}>
                     <Lanes
                       lanes={boardData.children}

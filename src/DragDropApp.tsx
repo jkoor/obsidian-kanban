@@ -50,6 +50,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
         const stateManager = plugin.getStateManagerFromViewID(data.viewId, data.win);
         const { app, file } = stateManager;
         const dropPath = dropEntity.getPath();
+        if (dropEntity.getData().type === DataTypes.Lane) dropPath.push(0);
         const destinationParent = getEntityFromPath(stateManager.state, dropPath.slice(0, -1));
 
         try {

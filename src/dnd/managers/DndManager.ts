@@ -52,8 +52,10 @@ export class DndManager {
       }
     });
 
-    if (!thisDidResize) return;
+    if (thisDidResize) this.refreshHitboxes();
+  };
 
+  refreshHitboxes() {
     this.hitboxEntities.forEach((entity) => {
       entity.recalcInitial();
     });
@@ -61,7 +63,7 @@ export class DndManager {
     this.scrollEntities.forEach((entity) => {
       entity.recalcInitial();
     });
-  };
+  }
 
   observeResize(element: HTMLElement) {
     if (!element.instanceOf(HTMLElement)) return;

@@ -26,10 +26,11 @@ test('removes the phone note inset only from Kanban editor scrollers', async () 
   );
 });
 
-test('keeps the configurable column width in the wrapping grid after compiling Less', async () => {
+test('allows wrapped lanes to stack independently with a visible lane insertion marker', async () => {
   const css = await compiledStyles;
   assert.match(
     css,
-    /\.kanban-plugin__wrap-lanes\s*>\s*\.kanban-plugin__board\s*>\s*div\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(min\(100%,\s*var\(--lane-width\)\),\s*1fr\)\)/
+    /\.kanban-plugin__wrap-lanes[^{}]*\.kanban-plugin__lane-wrapper\s*\{[^}]*position:\s*absolute/
   );
+  assert.match(css, /\[data-lane-insertion[~]?=['"]?before['"]?\]::before/);
 });

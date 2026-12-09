@@ -36,6 +36,7 @@ export interface EntityData {
   accepts: string[];
   acceptsSort?: string[];
   sortAxis?: Axis;
+  masonryLane?: boolean;
   [k: string]: any;
 }
 

@@ -19,7 +19,7 @@ import { LaneLimitCounter, LaneTitle } from './LaneTitle';
 interface LaneHeaderProps {
   lane: Lane;
   laneIndex: number;
-  bindHandle?: (el: HTMLElement) => void;
+  bindHandle: (el: HTMLElement) => void;
   setIsItemInputVisible?: Dispatch<StateUpdater<EditState>>;
   isCollapsed: boolean;
   toggleIsCollapsed: () => void;
@@ -134,11 +134,9 @@ export const LaneHeader = memo(function LaneHeader({
         onDblClick={onDoubleClick}
         className={c('lane-header-wrapper')}
       >
-        {bindHandle && (
-          <div className={c('lane-grip')} ref={bindHandle}>
-            <GripIcon />
-          </div>
-        )}
+        <div className={c('lane-grip')} ref={bindHandle}>
+          <GripIcon />
+        </div>
 
         <div onClick={toggleIsCollapsed} className={c('lane-collapse')}>
           <Icon name="chevron-down" />

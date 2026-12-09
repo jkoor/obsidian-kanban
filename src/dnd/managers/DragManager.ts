@@ -3,6 +3,7 @@ import EventEmitter from 'eventemitter3';
 import { RefObject, useCallback, useContext, useRef } from 'preact/compat';
 import { StateManager } from 'src/StateManager';
 import { handleDragOrPaste } from 'src/components/Item/helpers';
+import { DataTypes } from 'src/components/types';
 
 import { DndManagerContext } from '../components/context';
 import { Coordinates, Entity, Hitbox, Side } from '../types';
@@ -13,6 +14,7 @@ import {
   distanceBetween,
   getBestIntersect,
   getScrollIntersection,
+  hitboxContains,
 } from '../util/hitbox';
 
 export interface DragEventData {
@@ -117,8 +119,8 @@ export class DragManager {
 
   dragMove(e: PointerEvent) {
     this.dragPosition = { x: e.pageX, y: e.pageY };
-    this.emitter.emit('dragMove', this.getDragEventData());
     this.calculateDragIntersect();
+    this.emitter.emit('dragMove', this.getDragEventData());
   }
 
   dragMoveHTML(e: DragEvent) {
@@ -127,8 +129,8 @@ export class DragManager {
     this.calculateDragIntersect();
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   dragEnd(e: PointerEvent) {
+    if (e?.type === 'pointercancel') this.leaveIntersection();
     this.emitter.emit('dragEnd', this.getDragEventData());
     this.dragEntityMargin = undefined;
     this.dragEntity = undefined;
@@ -171,7 +173,7 @@ export class DragManager {
       return;
     }
 
-    const { type, win } = this.dragEntity.getData();
+    const { type, win, masonryLane } = this.dragEntity.getData();
 
     const hitboxEntities: Entity[] = [];
     const hitboxHitboxes: Hitbox[] = [];
@@ -206,8 +208,10 @@ export class DragManager {
       this.dragPosition
     );
 
+    const { x, y } = this.dragPosition;
+    const scrollHitbox: Hitbox = type === DataTypes.Lane && masonryLane ? [x, y, x, y] : dragHitbox;
     const isScrolling = this.handleScrollIntersect(
-      dragHitbox,
+      scrollHitbox,
       this.dragEntity,
       scrollHitboxes,
       scrollEntities
@@ -317,7 +321,32 @@ export class DragManager {
       (match) => hitboxEntities[match[1]]
     );
 
-    const primaryIntersection = getBestIntersect(hits, dragHitbox, dragEntity);
+    const pointedLane = hitboxEntities.find((entity, i) => {
+      const { type, masonryLane } = entity.getData();
+      return (
+        masonryLane && type === DataTypes.Lane && hitboxContains(hitboxes[i], this.dragPosition)
+      );
+    });
+    let primaryIntersection: Entity | null;
+    if (pointedLane && dragEntity.getData().type === DataTypes.Lane) {
+      primaryIntersection = pointedLane.entityId === dragEntity.entityId ? null : pointedLane;
+    } else if (pointedLane) {
+      const laneIndex = pointedLane.getPath()[0];
+      const cardTargets = hits.filter(
+        (entity) =>
+          entity !== pointedLane &&
+          entity.entityId !== dragEntity.entityId &&
+          entity.scopeId === pointedLane.scopeId &&
+          entity.getPath()[0] === laneIndex
+      );
+      primaryIntersection = getBestIntersect(cardTargets, dragHitbox, dragEntity) ?? pointedLane;
+    } else {
+      primaryIntersection = getBestIntersect(
+        hits.filter((entity) => !entity.getData().masonryLane),
+        dragHitbox,
+        dragEntity
+      );
+    }
 
     if (this.primaryIntersection && this.primaryIntersection !== primaryIntersection) {
       this.leaveIntersection(primaryIntersection);

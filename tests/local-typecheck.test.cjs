@@ -60,6 +60,7 @@ const { outputFiles } = buildSync({
       export { bindEditorClickOutside } from './src/components/Editor/useEditorClickOutside';
       export { maybeCompleteForMove } from './src/components/helpers';
       export { DragManager } from './src/dnd/managers/DragManager';
+      export { getLaneInsertion } from './src/dnd/util/hitbox';
       export { moveEntity } from './src/dnd/util/data';
       export { t } from './src/lang/helpers';
       export { default as en } from './src/lang/locale/en';
@@ -276,6 +277,13 @@ test('saves multiple settings edits together without discarding newer board sett
   manager.cleanUp();
   assert.equal(timers.size, 0);
   assert.deepEqual(current, { 'wrap-lanes': true, 'lane-width': 220, 'list-collapse': [true] });
+});
+
+test('chooses the insertion side within the targeted masonry lane', () => {
+  const { getLaneInsertion } = defaultKanban;
+  const target = { getHitbox: () => [240, 160, 470, 360] };
+  assert.equal(getLaneInsertion(target, { x: 350, y: 180 }), 'before');
+  assert.equal(getLaneInsertion(target, { x: 350, y: 350 }), 'after');
 });
 
 test('discards a hovered drop target when drag scrolling starts', () => {
