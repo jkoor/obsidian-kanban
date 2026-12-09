@@ -19,7 +19,7 @@ import { getDataviewPlugin, lableToName, taskFields } from 'src/parsers/helpers/
 import { Tags } from '../Item/ItemContent';
 import { MetadataValue, anyToString } from '../Item/MetadataTable';
 import { SearchContext } from '../context';
-import { Board, Lane } from '../types';
+import { Board, Item, Lane } from '../types';
 import { DateCell, ItemCell, LaneCell } from './Cells';
 import { TableData, TableItem } from './types';
 
@@ -50,7 +50,11 @@ export const fuzzySort: SortingFn<any> = (rowA, rowB, columnId) => {
   );
 };
 
-export function useTableData(board: Board, stateManager: StateManager): TableData {
+export function useTableData(
+  board: Board,
+  stateManager: StateManager,
+  hiddenCards?: ReadonlySet<Item>
+): TableData {
   return useMemo<TableData>(() => {
     const items: TableItem[] = [];
     const metadata: Set<string> = new Set();
@@ -99,7 +103,9 @@ export function useTableData(board: Board, stateManager: StateManager): TableDat
           });
         }
 
-        items.push({ item, lane, path: [i, j], stateManager });
+        if (!hiddenCards?.has(item)) {
+          items.push({ item, lane, path: [i, j], stateManager });
+        }
       }
     }
 
@@ -110,7 +116,7 @@ export function useTableData(board: Board, stateManager: StateManager): TableDat
       fileMetadata: Array.from(fileMetadata),
       inlineMetadata: Array.from(inlineMetadata),
     };
-  }, [board]);
+  }, [board, stateManager, hiddenCards]);
 }
 
 export const baseColumns = (sizing: Record<string, number>): ColumnDef<TableItem, any>[] => [
@@ -148,7 +154,11 @@ export const baseColumns = (sizing: Record<string, number>): ColumnDef<TableItem
   }),
 ];
 
-export function useTableColumns(boardData: Board, stateManager: StateManager) {
+export function useTableColumns(
+  boardData: Board,
+  stateManager: StateManager,
+  hiddenCards?: ReadonlySet<Item>
+) {
   const search = useContext(SearchContext);
 
   const [sorting, setSortingRaw] = useState<SortingState>([]);
@@ -174,7 +184,8 @@ export function useTableColumns(boardData: Board, stateManager: StateManager) {
 
   const { items, metadata, fileMetadata, inlineMetadata, metadataLabels } = useTableData(
     boardData,
-    stateManager
+    stateManager,
+    hiddenCards
   );
 
   const withMetadata: ColumnDef<TableItem, any>[] = useMemo(() => {

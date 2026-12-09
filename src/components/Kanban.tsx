@@ -10,6 +10,7 @@ import { SortPlaceholder } from 'src/dnd/components/SortPlaceholder';
 import { Sortable } from 'src/dnd/components/Sortable';
 import { createHTMLDndHandlers } from 'src/dnd/managers/DragManager';
 import { t } from 'src/lang/helpers';
+import { getTaskStatusDone } from 'src/parsers/helpers/inlineMetadata';
 
 import { DndScope } from '../dnd/components/Scope';
 import { getBoardModifiers } from '../helpers/boardModifiers';
@@ -19,6 +20,7 @@ import { Lanes } from './Lane/Lane';
 import { LaneForm } from './Lane/LaneForm';
 import { useMasonryLayout } from './Lane/useMasonryLayout';
 import { TableView } from './Table/Table';
+import { getBoardVisibility } from './boardVisibility';
 import { KanbanContext, SearchContext } from './context';
 import { baseClassName, c, useSearchValue } from './helpers';
 import { DataTypes } from './types';
@@ -74,6 +76,18 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
     boardView !== 'list' &&
     boardView !== 'table';
   const isVertical = wrapLanes || boardView === 'list';
+  const visibility = useMemo(
+    () => getBoardVisibility(boardData, getTaskStatusDone(stateManager.app)),
+    [boardData, stateManager]
+  );
+  const searchValue = useSearchValue(
+    boardData,
+    debouncedSearchQuery,
+    setSearchQuery,
+    setDebouncedSearchQuery,
+    setIsSearching,
+    visibility?.hiddenCards
+  );
   const masonryLayout = useMasonryLayout(
     lanesRef,
     wrapLanes && !!boardData && !boardData.data.errors.length,
@@ -93,6 +107,8 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   }, [boardData?.children.length, stateManager]);
 
   const onNewLane = useCallback(() => {
+    if (stateManager.isVisibilitySettingEnabled('hide-empty-lanes')) return;
+
     rootRef.current?.win.setTimeout(() => {
       const board = rootRef.current?.getElementsByClassName(c('board'));
 
@@ -112,7 +128,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
         });
       }
     });
-  }, [wrapLanes]);
+  }, [wrapLanes, stateManager]);
 
   useEffect(() => {
     const onSearchHotkey = (data: { commandId: string; data: string }) => {
@@ -225,13 +241,8 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   }
 
   const axis = boardView === 'list' ? 'vertical' : 'horizontal';
-  const searchValue = useSearchValue(
-    boardData,
-    debouncedSearchQuery,
-    setSearchQuery,
-    setDebouncedSearchQuery,
-    setIsSearching
-  );
+  const allLanesHidden =
+    boardData.children.length > 0 && visibility?.hiddenLanes?.size === boardData.children.length;
 
   return (
     <DndScope id={view.id}>
@@ -285,8 +296,20 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 </a>
               </div>
             )}
+            {allLanesHidden && (
+              <div className={c('filtered-board-message')}>
+                <span>{t('All lists are hidden')}</span>
+                <button onClick={() => stateManager.toggleVisibilitySetting('hide-empty-lanes')}>
+                  {t('Show hidden lists')}
+                </button>
+              </div>
+            )}
             {boardView === 'table' ? (
-              <TableView boardData={boardData} stateManager={stateManager} />
+              <TableView
+                boardData={boardData}
+                stateManager={stateManager}
+                hiddenCards={visibility?.hiddenCards}
+              />
             ) : (
               <ScrollContainer
                 id={view.id}
@@ -306,6 +329,8 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                       lanes={boardData.children}
                       collapseDir={isVertical ? 'vertical' : 'horizontal'}
                       wrapLanes={wrapLanes}
+                      hiddenCards={visibility?.hiddenCards}
+                      hiddenLanes={visibility?.hiddenLanes}
                     />
                     {!wrapLanes && (
                       <SortPlaceholder

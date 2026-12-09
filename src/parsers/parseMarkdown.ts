@@ -2,12 +2,17 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { moment, parseYaml, stringifyYaml } from 'obsidian';
-import { KanbanFormat, KanbanSettings, settingKeyLookup } from 'src/Settings';
+import {
+  BoardVisibilitySetting,
+  KanbanFormat,
+  KanbanSettings,
+  settingKeyLookup,
+} from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { getNormalizedPath } from 'src/helpers/renderMarkdown';
 import { t } from 'src/lang/helpers';
 
-import { frontmatterKey, getLinkedPageMetadata } from './common';
+import { frontmatterKey, getLinkedPageMetadata, settingsToCodeblock } from './common';
 import { blockidExtension, blockidFromMarkdown } from './extensions/blockid';
 import { genericWrappedExtension, genericWrappedFromMarkdown } from './extensions/genericWrapped';
 import { internalMarkdownLinks } from './extensions/internalMarkdownLink';
@@ -55,35 +60,64 @@ export function setBoardViewMode(md: string, mode: KanbanFormat) {
 }
 
 function extractSettingsFooter(md: string) {
-  let hasEntered = false;
-  let openTickCount = 0;
-  let settingsEnd = -1;
+  const openingPattern =
+    /^( {0,3}%% kanban:settings[ \t]*(?:\r\n?|\n) {0,3})```[ \t]*(?:\r\n?|\n)/gm;
+  const openings: RegExpExecArray[] = [];
+  for (let opening = openingPattern.exec(md); opening; opening = openingPattern.exec(md)) {
+    openings.push(opening);
+  }
+  if (!openings.length) return;
 
-  for (let i = md.length - 1; i >= 0; i--) {
-    if (!hasEntered && /[`%\n\r]/.test(md[i])) {
-      if (md[i] === '`') {
-        openTickCount++;
+  // Inspect the Markdown structure before trusting a marker that may be part of a code example.
+  const root = fromMarkdown(md, {
+    extensions: [frontmatter(['yaml'])],
+    mdastExtensions: [frontmatterFromMarkdown(['yaml'])],
+  });
+  const topLevelFences = new Set(
+    root.children.filter((node) => node.type === 'code').map((node) => node.position.start.offset)
+  );
+  for (const opening of openings.reverse()) {
+    if (!topLevelFences.has(opening.index + opening[1].length)) continue;
+    const start = opening.index + opening[0].length;
+    const body = md.slice(start);
+    const closing = /^ {0,3}```[ \t]*$/m.exec(body);
+    if (!closing) continue;
 
-        if (openTickCount === 3) {
-          hasEntered = true;
-          settingsEnd = i - 1;
-        }
-      }
+    const remainder = body.slice(closing.index + closing[0].length);
+    if (remainder.trim() && !/^(?:\r\n?|\n) {0,3}%%[ \t]*(?:\r\n?|\n|$)/.test(remainder)) {
       continue;
-    } else if (!hasEntered) {
-      return {};
     }
 
-    if (md[i] === '`' && md[i - 1] === '`' && md[i - 2] === '`' && /[\r\n]/.test(md[i - 3])) {
-      try {
-        return JSON.parse(md.slice(i + 1, settingsEnd).trim());
-      } catch (cause) {
-        throw Object.assign(new Error(t('Invalid Kanban file: problems parsing board settings')), {
-          cause,
-        });
-      }
+    const rawSettings = body.slice(0, closing.index).trimEnd();
+    try {
+      return {
+        settings: JSON.parse(rawSettings) as KanbanSettings,
+        start,
+        end: start + rawSettings.length,
+      };
+    } catch (cause) {
+      throw Object.assign(new Error(t('Invalid Kanban file: problems parsing board settings')), {
+        cause,
+      });
     }
   }
+}
+
+export function setVisibilitySetting(md: string, key: BoardVisibilitySetting, enabled: boolean) {
+  const footer = extractSettingsFooter(md);
+  const settings = { ...footer?.settings, [key]: enabled };
+  if (footer) {
+    return md.slice(0, footer.start) + JSON.stringify(settings) + md.slice(footer.end);
+  }
+  const lineEnding = md.match(/\r\n?|\n/)?.[0] ?? '\n';
+  const block = settingsToCodeblock(settings, lineEnding);
+  const appended = md + block;
+  if (extractSettingsFooter(appended)) return appended;
+
+  // An unclosed code fence at the end can consume an appended settings block.
+  const { end } = extractFrontmatter(md);
+  const frontmatterEnd = end + md.slice(end).search(/[\r\n]/);
+  return md.slice(0, frontmatterEnd) + block + lineEnding + md.slice(frontmatterEnd);
 }
 
 function getExtensions(stateManager: StateManager) {
@@ -210,8 +244,9 @@ function getMdastExtensions(stateManager: StateManager, md: string) {
 
 export function parseMarkdown(stateManager: StateManager, md: string) {
   const { data: mdFrontmatter } = extractFrontmatter(md);
-  const mdSettings = extractSettingsFooter(md);
-  const settings = { ...mdSettings };
+  const settings: KanbanSettings & Record<string, unknown> = {
+    ...extractSettingsFooter(md)?.settings,
+  };
   const fileFrontmatter: Record<string, any> = {};
 
   Object.keys(mdFrontmatter).forEach((key) => {

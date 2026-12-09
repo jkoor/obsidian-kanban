@@ -28,6 +28,17 @@ export function getMasonryPreviewOrder<T>(lanes: T[], sourceIndex: number, inser
   return order;
 }
 
+export function getMasonryDropIndex(
+  laneIndices: number[],
+  sourceIndex: number,
+  insertionIndex: number
+) {
+  if (insertionIndex === sourceIndex || insertionIndex === sourceIndex + 1) {
+    return laneIndices[sourceIndex];
+  }
+  return laneIndices[insertionIndex] ?? laneIndices[laneIndices.length - 1] + 1;
+}
+
 export function getMasonryInsertionSlots(
   heights: number[],
   sourceIndex: number,

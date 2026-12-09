@@ -6,6 +6,7 @@ import { rafThrottle, removeStyle, setStyle, transitions } from 'src/dnd/util/an
 import {
   MasonryTracks,
   findMasonryInsertion,
+  getMasonryDropIndex,
   getMasonryInsertionSlots,
   getMasonryPreviewOrder,
   positionMasonryLanes,
@@ -18,6 +19,7 @@ export interface MasonryDragLayout {
     offsetY?: number,
     release?: boolean
   ): { index: number; destination: Coordinates } | undefined;
+  canCommitDrop(): boolean;
   clear(animate?: boolean): void;
 }
 
@@ -52,6 +54,7 @@ export function useMasonryLayout(
     let dropPosition: Coordinates;
     let previewHeight: number;
     let slots: ReturnType<typeof getMasonryInsertionSlots>;
+    let releasedLanes: Array<{ element: HTMLElement; index: number }>;
 
     const setSlots = () => {
       const index = orderedLanes?.indexOf(source) ?? -1;
@@ -154,6 +157,7 @@ export function useMasonryLayout(
       removeStyle(source, 'visibility');
       source = undefined;
       slots = undefined;
+      releasedLanes = undefined;
       insertionIndex = undefined;
       dropPosition = undefined;
       delete container.dataset.masonryPreview;
@@ -208,17 +212,38 @@ export function useMasonryLayout(
         if (!dropPosition) return;
 
         // Clamp before the overlay starts so the slot keeps its viewport position on commit.
+        let dropIndex = index;
         if (release) {
+          releasedLanes = orderedLanes.map((element) => ({
+            element,
+            index: Number(element.dataset.laneIndex),
+          }));
+          dropIndex = getMasonryDropIndex(
+            releasedLanes.map((lane) => lane.index),
+            orderedLanes.indexOf(source),
+            index
+          );
           const maxScroll = Math.max(0, previewHeight - scroller.clientHeight);
           if (scroller.scrollTop > maxScroll) scroller.scrollTop = Math.ceil(maxScroll);
         }
         return {
-          index,
+          index: dropIndex,
           destination: {
             x: left + (rtl ? container.clientWidth - dropPosition.x - width : dropPosition.x),
             y: container.getBoundingClientRect().top + container.clientTop + dropPosition.y,
           },
         };
+      },
+      canCommitDrop() {
+        // Filtering or reordering during the overlay animation can invalidate the saved path.
+        return (
+          !!releasedLanes &&
+          releasedLanes.length === container.children.length &&
+          releasedLanes.every(
+            ({ element, index }, i) =>
+              element === container.children[i] && index === Number(element.dataset.laneIndex)
+          )
+        );
       },
       clear,
     };

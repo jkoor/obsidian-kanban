@@ -32,6 +32,7 @@ export interface DraggableLaneProps {
   collapseDir: 'horizontal' | 'vertical';
   wrapLanes?: boolean;
   isCollapsed?: boolean;
+  hiddenCards?: ReadonlySet<Item>;
 }
 
 function DraggableLaneRaw({
@@ -41,6 +42,7 @@ function DraggableLaneRaw({
   collapseDir,
   wrapLanes = false,
   isCollapsed = false,
+  hiddenCards,
 }: DraggableLaneProps) {
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
   const [isSorting, setIsSorting] = useState(false);
@@ -105,7 +107,7 @@ function DraggableLaneRaw({
       view.getWindow().setTimeout(() => {
         const laneItems = elementRef.current?.getElementsByClassName(c('lane-items'));
 
-        if (laneItems.length) {
+        if (laneItems?.length) {
           animateScrollTo([0, shouldPrepend ? 0 : laneItems[0].scrollHeight], {
             elementToScroll: laneItems[0],
             speed: 200,
@@ -124,17 +126,20 @@ function DraggableLaneRaw({
   const SortableComponent = isStatic ? StaticSortable : Sortable;
   const dropData = useMemo(
     () =>
-      wrapLanes
+      wrapLanes || hiddenCards
         ? {
             ...lane,
-            accepts: laneAccepts,
-            acceptsSort: laneSortAccepts,
-            masonryLane: true,
+            ...(wrapLanes && {
+              accepts: laneAccepts,
+              acceptsSort: laneSortAccepts,
+              masonryLane: true,
+            }),
             masonryLaneCollapsed: isCollapsed,
             masonryLaneSearch: search,
+            hiddenCards,
           }
         : lane,
-    [wrapLanes, lane, isCollapsed, search]
+    [wrapLanes, lane, isCollapsed, search, hiddenCards]
   );
   const CollapsedDropArea = !isCollapsed || isStatic ? Fragment : Droppable;
   const dropAreaProps: DraggableProps = useMemo(() => {
@@ -160,6 +165,7 @@ function DraggableLaneRaw({
     <SortContext.Provider value={lane.data.sorted ?? null}>
       <div
         ref={measureRef}
+        data-lane-index={laneIndex}
         className={classcat([
           c('lane-wrapper'),
           {
@@ -218,6 +224,7 @@ function DraggableLaneRaw({
                       items={lane.children}
                       isStatic={isStatic}
                       shouldMarkItemsComplete={shouldMarkItemsComplete}
+                      hiddenCards={hiddenCards}
                     />
                     <SortPlaceholder
                       accepts={laneAccepts}
@@ -245,9 +252,11 @@ export interface LanesProps {
   lanes: Lane[];
   collapseDir: 'horizontal' | 'vertical';
   wrapLanes: boolean;
+  hiddenCards?: ReadonlySet<Item>;
+  hiddenLanes?: ReadonlySet<Lane>;
 }
 
-function LanesRaw({ lanes, collapseDir, wrapLanes }: LanesProps) {
+function LanesRaw({ lanes, collapseDir, wrapLanes, hiddenCards, hiddenLanes }: LanesProps) {
   const search = useContext(SearchContext);
   const { view } = useContext(KanbanContext);
   const boardView = view.useViewState(frontmatterKey) || 'board';
@@ -256,6 +265,7 @@ function LanesRaw({ lanes, collapseDir, wrapLanes }: LanesProps) {
   return (
     <>
       {lanes.map((lane, i) => {
+        if (hiddenLanes?.has(lane)) return null;
         return (
           <DraggableLane
             collapseDir={collapseDir}
@@ -264,6 +274,7 @@ function LanesRaw({ lanes, collapseDir, wrapLanes }: LanesProps) {
             key={boardView + lane.id}
             lane={lane}
             laneIndex={i}
+            hiddenCards={hiddenCards}
           />
         );
       })}

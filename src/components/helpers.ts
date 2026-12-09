@@ -358,7 +358,8 @@ export function useSearchValue(
   query: string,
   setSearchQuery: Dispatch<StateUpdater<string>>,
   setDebouncedSearchQuery: Dispatch<StateUpdater<string>>,
-  setIsSearching: Dispatch<StateUpdater<boolean>>
+  setIsSearching: Dispatch<StateUpdater<boolean>>,
+  hiddenCards?: ReadonlySet<Item>
 ) {
   return useMemo<SearchContextProps>(() => {
     query = query.trim().toLocaleLowerCase();
@@ -367,10 +368,10 @@ export function useSearchValue(
     const items = new Set<Item>();
 
     if (query) {
-      board.children.forEach((lane) => {
+      board?.children.forEach((lane) => {
         let laneMatched = false;
         lane.children.forEach((item) => {
-          if (item.data.titleSearch.includes(query)) {
+          if (!hiddenCards?.has(item) && item.data.titleSearch.includes(query)) {
             laneMatched = true;
             items.add(item);
           }
@@ -398,5 +399,5 @@ export function useSearchValue(
         }
       },
     };
-  }, [board, query, setSearchQuery, setDebouncedSearchQuery]);
+  }, [board, query, setSearchQuery, setDebouncedSearchQuery, setIsSearching, hiddenCards]);
 }

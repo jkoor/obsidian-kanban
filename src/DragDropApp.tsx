@@ -339,6 +339,7 @@ export function DragDropApp({ win, plugin }: { win: Window; plugin: KanbanPlugin
                     >
                       <DraggableLane
                         lane={data as Lane}
+                        hiddenCards={overlayData.hiddenCards}
                         laneIndex={laneIndex}
                         isStatic={true}
                         isCollapsed={

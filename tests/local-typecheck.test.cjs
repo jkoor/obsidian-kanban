@@ -115,10 +115,11 @@ const { outputFiles } = buildSync({
       export { KanbanView, kanbanViewType } from './src/KanbanView';
       export { SettingsManager } from './src/Settings';
       export { StateManager } from './src/StateManager';
+      export { getBoardVisibility } from './src/components/boardVisibility';
       export { getDefaultLocale } from './src/components/Editor/datePickerLocale';
       export { bindEditorClickOutside } from './src/components/Editor/useEditorClickOutside';
       export { maybeCompleteForMove } from './src/components/helpers';
-      export { findMasonryInsertion, getMasonryInsertionSlots, getMasonryPreviewOrder, positionMasonryLanes } from './src/components/Lane/masonryLayout';
+      export { findMasonryInsertion, getMasonryDropIndex, getMasonryInsertionSlots, getMasonryPreviewOrder, positionMasonryLanes } from './src/components/Lane/masonryLayout';
       export { DragManager } from './src/dnd/managers/DragManager';
       export { ScrollManager } from './src/dnd/managers/ScrollManager';
       export { SortManager } from './src/dnd/managers/SortManager';
@@ -367,6 +368,237 @@ const historySource = [
   '- [x] Already archived',
   '',
 ].join('\n');
+
+test('filters completed cards and empty lanes independently using the archive completion rule', async () => {
+  const { getBoardVisibility, getBoardModifiers } = defaultKanban;
+  const { manager, view } = await openBoard(
+    [
+      '---',
+      'kanban-plugin: board',
+      '---',
+      '',
+      '## Empty',
+      '',
+      '## Done',
+      '- [!] Completed',
+      '',
+      '## Complete lane',
+      '**Complete**',
+      '- [ ] Marked complete by lane',
+      '',
+      '## Mixed',
+      '- [!] Hidden between active cards',
+      '- [ ] Open',
+      '    - [!] Subtask',
+      '- [x] Other nonempty status',
+      '',
+    ].join('\n'),
+    false
+  );
+  manager.app.workspace.editorSuggest.suggests.push({
+    settings: {
+      taskFormat: 'tasksPluginEmoji',
+      statusSettings: { coreStatuses: [{ type: 'DONE', symbol: '!' }] },
+    },
+  });
+  const done = getTaskStatusDone(manager.app);
+  const visibility = () => getBoardVisibility(manager.state, done);
+  assert.equal(done, '!');
+  assert.equal(visibility(), undefined);
+
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+  assert.equal(visibility().hiddenCards, undefined);
+  assert.deepEqual([...visibility().hiddenLanes].map((lane) => lane.data.title), ['Empty']);
+
+  assert.equal(manager.toggleVisibilitySetting('hide-completed-cards'), true);
+  const visible = visibility();
+  assert.deepEqual([...visible.hiddenLanes].map((lane) => lane.data.title), [
+    'Empty',
+    'Done',
+    'Complete lane',
+  ]);
+  assert.deepEqual(
+    [...visible.hiddenCards].map((item) => item.data.titleRaw),
+    ['Completed', 'Marked complete by lane', 'Hidden between active cards']
+  );
+  const mixedPath = [3, 1];
+  const openCard = manager.state.children[3].children[1];
+  assert.match(openCard.data.titleRaw, /Open/);
+  const modifiers = getBoardModifiers(view, manager);
+  modifiers.deleteEntity([3, 2]);
+  modifiers.toggleItemCompletion(mixedPath, openCard.id);
+  assert.equal(visibility().hiddenLanes.size, 4);
+
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+  assert.equal(visibility().hiddenLanes, undefined);
+  assert.equal(visibility().hiddenCards.size, 4);
+  const hiddenTitles = [...visibility().hiddenCards].map((item) => item.data.titleRaw);
+  manager.archiveCompletedCards();
+  assert.deepEqual(manager.state.data.archive.map((item) => item.data.titleRaw), hiddenTitles);
+  assert.deepEqual(manager.state.children.map((lane) => lane.data.title), [
+    'Empty',
+    'Done',
+    'Complete lane',
+    'Mixed',
+  ]);
+});
+
+test('writes only the visibility setting, shares it across panes, and supports reopen and undo', async () => {
+  const body = historySource.replace('## Todo', '<!-- hand-edited -->\n\n## Todo');
+  const footerStart = '\n%% kanban:settings\n```\n';
+  const footerEnd = '\n```\n%%\n\n';
+  const existingSettings = '{"wrap-lanes":true,"custom":{"size":2}}';
+  const source = (body + footerStart + existingSettings + footerEnd).replace(/\n/g, '\r\n');
+  const { manager, view, writes } = await openBoard(source, false, defaultKanban, {
+    'hide-completed-cards': true,
+    'hide-empty-lanes': true,
+  });
+  const otherView = { ...view, viewSettings: {}, populateViewState() {} };
+  await manager.registerView(otherView, source, false);
+  const otherFile = await openBoard(historySource, false);
+  const children = manager.state.children;
+  assert.equal(manager.isVisibilitySettingEnabled('hide-completed-cards'), false);
+  assert.equal(manager.isVisibilitySettingEnabled('hide-empty-lanes'), false);
+  assert.equal(manager.toggleVisibilitySetting('hide-completed-cards'), true);
+  assert.equal(manager.state.children, children);
+
+  const enabled = source.replace(
+    existingSettings,
+    '{"wrap-lanes":true,"custom":{"size":2},"hide-completed-cards":true}'
+  );
+  assert.equal(writes.at(-1), enabled);
+  assert.equal(view.data, enabled);
+  assert.equal(otherView.data, enabled);
+  assert.equal(otherFile.manager.isVisibilitySettingEnabled('hide-completed-cards'), false);
+  assert.equal(otherFile.writes.length, 0);
+  assert.equal(manager.restoreHistory('undo'), true);
+  assert.equal(view.data, source);
+  assert.equal(otherView.data, source);
+  assert.equal(manager.isVisibilitySettingEnabled('hide-completed-cards'), false);
+  assert.equal(manager.restoreHistory('redo'), true);
+  assert.equal(view.data, enabled);
+  const reopened = await openBoard(enabled, false);
+  assert.equal(reopened.manager.isVisibilitySettingEnabled('hide-completed-cards'), true);
+  assert.equal(reopened.manager.isVisibilitySettingEnabled('hide-empty-lanes'), false);
+  assert.equal(reopened.manager.getSetting('wrap-lanes'), true);
+});
+
+test('appends the visibility footer after ordinary code and protects dirty or invalid notes', async (t) => {
+  const source = historySource + '\n```\nnot settings\n```';
+  const { manager, view, writes } = await openBoard(source, false);
+  const draft = Object.assign(new obsidian.MarkdownView(), {
+    file: manager.file,
+    getViewData: () => source + '\nUnsaved change',
+  });
+  manager.app.workspace.getLeavesOfType = () => [{ view: draft }];
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), false);
+  assert.equal(writes.length, 0);
+  manager.app.workspace.getLeavesOfType = () => [];
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+  assert.equal(
+    writes.at(-1),
+    source + '\n\n%% kanban:settings\n```\n{"hide-empty-lanes":true}\n```\n%%'
+  );
+  const badFooter = view.data.replace('{"hide-empty-lanes":true}', 'invalid');
+  const log = t.mock.method(console, 'error', () => {});
+  await manager.registerView(view, badFooter, true);
+  assert.equal(log.mock.callCount(), 1);
+  assert.equal(manager.hasError(), true);
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), false);
+  assert.equal(view.data, badFooter);
+  assert.equal(writes.length, 1);
+  const emptyFooter = badFooter.replace('\ninvalid\n', '\n');
+  await manager.registerView(view, emptyFooter, true);
+  assert.equal(log.mock.callCount(), 2);
+  assert.equal(manager.hasError(), true);
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), false);
+  assert.equal(view.data, emptyFooter);
+  assert.equal(writes.length, 1);
+});
+
+test('updates a legacy settings footer without its closing comment and protects invalid JSON', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  for (const lineEnding of ['\n', '\r']) {
+    const legacy = (historySource + '\n%% kanban:settings\n```\n{"wrap-lanes":true}\n```\n').replace(
+      /\n/g,
+      lineEnding
+    );
+    const { manager, view, writes } = await openBoard(legacy, false);
+    assert.equal(manager.getSetting('wrap-lanes'), true);
+    assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+    assert.equal(
+      writes[0],
+      legacy.replace('{"wrap-lanes":true}', '{"wrap-lanes":true,"hide-empty-lanes":true}')
+    );
+
+    const malformed = legacy.replace('{"wrap-lanes":true}', 'invalid');
+    await manager.registerView(view, malformed, true);
+    assert.equal(manager.hasError(), true);
+    assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), false);
+    assert.equal(view.data, malformed);
+    assert.equal(writes.length, 1);
+  }
+  assert.equal(log.mock.callCount(), 2);
+});
+
+test('finds indented board settings without using unrelated code fences as the boundary', async () => {
+  const settings = '{"wrap-lanes":true}';
+  const source = historySource + [
+    '',
+    ' %% kanban:settings',
+    ' ```',
+    settings,
+    ' ```',
+    ' %%',
+    '',
+    '```',
+    '{}',
+    '```',
+    '',
+  ].join('\n');
+  const { manager, writes } = await openBoard(source, false);
+  assert.equal(manager.getSetting('wrap-lanes'), true);
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+  assert.deepEqual(
+    writes,
+    [source.replace(settings, '{"wrap-lanes":true,"hide-empty-lanes":true}')]
+  );
+});
+
+test('preserves settings examples and stores a toggle outside an unclosed code fence', async () => {
+  const example = [
+    '````md',
+    '%% kanban:settings',
+    '```',
+    '{"wrap-lanes":true}',
+    '```',
+    '%%',
+    '````',
+  ];
+  const frontmatter = '---\nkanban-plugin: board\n---  ';
+  const body = [
+    '',
+    '',
+    '## Todo',
+    '- [ ] Card with a code example',
+    ...example.map((line) => '  ' + line),
+    '',
+    ...example,
+    '',
+    '````md',
+    'Unclosed code',
+  ].join('\n');
+  const { manager, writes } = await openBoard(frontmatter + body, false);
+  assert.equal(manager.getSetting('wrap-lanes'), null);
+  assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+  assert.deepEqual(writes, [
+    frontmatter + '\n\n%% kanban:settings\n```\n{"hide-empty-lanes":true}\n```\n%%\n' + body,
+  ]);
+  const reopened = await openBoard(writes[0], false);
+  assert.equal(reopened.manager.isVisibilitySettingEnabled('hide-empty-lanes'), true);
+  assert.equal(reopened.manager.getSetting('wrap-lanes'), null);
+  assert.equal(reopened.manager.state.children[0].children.length, 1);
+});
 
 test('undoes deletion and archive with exact Markdown and updates every board view', async () => {
   const { getBoardModifiers } = defaultKanban;
@@ -681,6 +913,28 @@ test('positions masonry previews using each lane height and matches saved insert
   assert.deepEqual(lanes.map(({ id }) => id), Array.from({ length: 30 }, (_, index) => index));
 });
 
+test('maps filtered masonry previews to the full saved lane order', () => {
+  const { getMasonryDropIndex, getMasonryPreviewOrder, moveEntity } = defaultKanban;
+  const lanes = Array.from({ length: 8 }, (_, id) => ({ id }));
+  for (let mask = 1; mask < 2 ** lanes.length; mask++) {
+    const visible = lanes.filter(({ id }) => mask & (1 << id));
+    const hidden = lanes.filter(({ id }) => !(mask & (1 << id)));
+    const originalIndices = visible.map(({ id }) => id);
+    for (const [from, source] of visible.entries()) {
+      for (let to = 0; to <= visible.length; to++) {
+        const dropIndex = getMasonryDropIndex(originalIndices, from, to);
+        const reordered = moveEntity({ children: lanes }, [source.id], [dropIndex]).children;
+        assert.deepEqual(
+          reordered.filter(({ id }) => mask & (1 << id)),
+          getMasonryPreviewOrder(visible, from, to)
+        );
+        assert.deepEqual(reordered.filter(({ id }) => !(mask & (1 << id))), hidden);
+        if (to === from || to === from + 1) assert.deepEqual(reordered, lanes);
+      }
+    }
+  }
+});
+
 test('chooses the closest actual masonry slot in the pointed track even if the old target was elsewhere', () => {
   const { findMasonryInsertion, getMasonryInsertionSlots, getMasonryPreviewOrder, positionMasonryLanes } = defaultKanban;
   const tracks = { count: 2, width: 220, gap: 10, start: 16, top: 16, bottom: 16 };
@@ -730,8 +984,9 @@ function startMasonryDrag(t) {
     return { index: pointer.y < 100 ? 0 : 2, destination: { x: 16, y: 120 } };
   });
   const clear = t.mock.fn();
+  const canCommitDrop = t.mock.fn(() => true);
   const sortManager = new SortManager({ dragManager, onDrop, win }, 'horizontal', undefined, {
-    current: { start, preview, clear },
+    current: { start, preview, clear, canCommitDrop },
   });
   const sourceWrapper = {};
   for (const [entity, wrapper] of [[source, sourceWrapper], [target, {}]]) {
@@ -747,7 +1002,9 @@ function startMasonryDrag(t) {
   assert.deepEqual(start.mock.calls[0].arguments, [sourceWrapper]);
   const onEnd = t.mock.fn();
   emitter.on('dragEnd', onEnd);
-  return { dragManager, onDrop, preview, clear, timers, source, sourceWrapper, onEnd, sortManager };
+  return {
+    dragManager, onDrop, preview, clear, canCommitDrop, timers, source, sourceWrapper, onEnd, sortManager,
+  };
 }
 
 test('masonry release uses the last pointer position and commits once after the overlay lands', async (t) => {
@@ -785,6 +1042,17 @@ test('masonry cancellation and invalid release clear the preview without committ
 test('masonry release to the same position skips the write', async (t) => {
   const { dragManager, onDrop, clear, timers } = startMasonryDrag(t);
   dragManager.dragEnd({ type: 'pointerup', pageX: 150, pageY: 25 });
+  const [timer] = timers.values();
+  timer.callback();
+  await Promise.resolve();
+  assert.equal(onDrop.mock.callCount(), 0);
+  assert.deepEqual(clear.mock.calls[0].arguments, [false]);
+});
+
+test('masonry does not commit a drop after the visible lane order changes', async (t) => {
+  const { dragManager, onDrop, canCommitDrop, clear, timers } = startMasonryDrag(t);
+  dragManager.dragEnd({ type: 'pointerup', pageX: 150, pageY: 150 });
+  canCommitDrop.mock.mockImplementation(() => false);
   const [timer] = timers.values();
   timer.callback();
   await Promise.resolve();

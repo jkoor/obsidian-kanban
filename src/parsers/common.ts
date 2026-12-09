@@ -1,5 +1,5 @@
 import { App, TFile, moment } from 'obsidian';
-import { KanbanSettings } from 'src/Settings';
+import { BoardVisibilitySetting, KanbanSettings } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { anyToString } from 'src/components/Item/MetadataTable';
 import { Board, FileMetadata, Item } from 'src/components/types';
@@ -16,6 +16,7 @@ export interface BaseFormat {
   newItem(content: string, checkChar: string, forceEdit?: boolean): Item;
   updateItemContent(item: Item, content: string): Item;
   boardToMd(board: Board): string;
+  setVisibilitySetting(md: string, key: BoardVisibilitySetting, enabled: boolean): string;
   mdToBoard(md: string, reuseState?: boolean): Board;
   reparseBoard(): Board;
 }
@@ -33,16 +34,10 @@ export const basicFrontmatter = ['---', '', `${frontmatterKey}: board`, '', '---
   '\n'
 );
 
-export function settingsToCodeblock(board: Board): string {
-  return [
-    '',
-    '',
-    '%% kanban:settings',
-    '```',
-    JSON.stringify(board.data.settings),
-    '```',
-    '%%',
-  ].join('\n');
+export function settingsToCodeblock(settings: KanbanSettings, lineEnding = '\n'): string {
+  return ['', '', '%% kanban:settings', '```', JSON.stringify(settings), '```', '%%'].join(
+    lineEnding
+  );
 }
 
 export function getSearchValue(item: Item, stateManager: StateManager) {

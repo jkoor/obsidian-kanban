@@ -485,6 +485,7 @@ export default class KanbanPlugin extends Plugin {
             const boardView =
               kanbanView.viewSettings[frontmatterKey] || stateManager.getSetting(frontmatterKey);
 
+            kanbanView.addVisibilityMenuItems(menu);
             menu
               .addItem((item) => {
                 item

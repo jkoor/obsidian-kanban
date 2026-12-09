@@ -3,9 +3,15 @@ import { App, MarkdownView, TFile, moment } from 'obsidian';
 import { useEffect, useState } from 'preact/compat';
 
 import { KanbanView } from './KanbanView';
-import { KanbanFormat, KanbanSettings, SettingRetrievers } from './Settings';
+import {
+  BoardVisibilitySetting,
+  KanbanFormat,
+  KanbanSettings,
+  SettingRetrievers,
+} from './Settings';
 import { getDefaultDateFormat, getDefaultTimeFormat } from './components/helpers';
 import { Board, BoardTemplate, Item } from './components/types';
+import { isCardComplete } from './helpers/cardCompletion';
 import { ListFormat } from './parsers/List';
 import { BaseFormat, frontmatterKey, shouldRefreshBoard } from './parsers/common';
 import { getTaskStatusDone } from './parsers/helpers/inlineMetadata';
@@ -245,6 +251,26 @@ export class StateManager {
       if (this.setState(board, false)) this.saveMarkdown(markdown, 'record', { view, before });
     } catch (e) {
       this.setError(e);
+    }
+  }
+
+  isVisibilitySettingEnabled(key: BoardVisibilitySetting) {
+    return this.state?.data.settings[key] === true;
+  }
+
+  toggleVisibilitySetting(key: BoardVisibilitySetting) {
+    if (!this.state || !this.canReplaceMarkdown(this.markdown)) return false;
+
+    try {
+      const enabled = !this.isVisibilitySettingEnabled(key);
+      const markdown = this.parser.setVisibilitySetting(this.markdown, key, enabled);
+      const board = update(this.state, {
+        data: { settings: { [key]: { $set: enabled } } },
+      });
+      return this.setState(board, false) && this.saveMarkdown(markdown, 'record');
+    } catch (e) {
+      this.setError(e);
+      return false;
     }
   }
 
@@ -511,6 +537,7 @@ export class StateManager {
     const board = this.state;
 
     const archived: Item[] = [];
+    const doneStatus = getTaskStatusDone(this.app);
     const shouldAppendArchiveDate = !!this.getSetting('archive-with-date');
     const archiveDateSeparator = this.getSetting('archive-date-separator');
     const archiveDateFormat = this.getSetting('archive-date-format');
@@ -534,13 +561,12 @@ export class StateManager {
       return update(lane, {
         children: {
           $set: lane.children.filter((item) => {
-            const isComplete =
-              item.data.checked && item.data.checkChar === getTaskStatusDone(this.app);
-            if (lane.data.shouldMarkItemsComplete || isComplete) {
+            const isComplete = isCardComplete(lane, item, doneStatus);
+            if (isComplete) {
               archived.push(item);
             }
 
-            return !isComplete && !lane.data.shouldMarkItemsComplete;
+            return !isComplete;
           }),
         },
       });

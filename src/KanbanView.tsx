@@ -15,6 +15,7 @@ import {
 import { KanbanFormat, KanbanSettings, KanbanViewSettings, SettingsModal } from './Settings';
 import { Kanban } from './components/Kanban';
 import { BasicMarkdownRenderer } from './components/MarkdownRenderer/MarkdownRenderer';
+import { c } from './components/helpers';
 import { Board } from './components/types';
 import { getParentWindow } from './dnd/util/getWindow';
 import { gotoNextDailyNote, gotoPrevDailyNote, hasFrontmatterKeyRaw } from './helpers';
@@ -26,6 +27,11 @@ import { frontmatterKey } from './parsers/common';
 
 export const kanbanViewType = 'kanban';
 export const kanbanIcon = 'lucide-square-kanban';
+
+const visibilitySettings = [
+  ['hide-completed-cards', 'Hide completed cards'],
+  ['hide-empty-lanes', 'Hide empty lists'],
+] as const;
 
 export class KanbanView extends TextFileView implements HoverParent {
   plugin: KanbanPlugin;
@@ -308,6 +314,22 @@ export class KanbanView extends TextFileView implements HoverParent {
     ).open();
   }
 
+  addVisibilityMenuItems(menu: Menu) {
+    const stateManager = this.plugin.getStateManager(this.file);
+    if (!stateManager?.state || stateManager.hasError()) return false;
+
+    for (const [key, title] of visibilitySettings) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t(title))
+          .setSection('pane')
+          .setChecked(stateManager.isVisibilitySettingEnabled(key))
+          .onClick(() => stateManager.toggleVisibilitySetting(key))
+      );
+    }
+    return true;
+  }
+
   onPaneMenu(menu: Menu, source: string, callSuper: boolean = true) {
     if (source !== 'more-options') {
       super.onPaneMenu(menu, source);
@@ -357,6 +379,20 @@ export class KanbanView extends TextFileView implements HoverParent {
     const stateManager = this.plugin.getStateManager(this.file);
 
     if (!stateManager) return;
+
+    if (!this.actionButtons['board-filters']) {
+      const button = this.addAction('lucide-list-filter', t('Board filters'), (event) => {
+        const menu = new Menu();
+        if (this.addVisibilityMenuItems(menu)) menu.showAtMouseEvent(event);
+      });
+      button.setAttribute('aria-haspopup', 'menu');
+      this.actionButtons['board-filters'] = button;
+    }
+    const filterButton = this.actionButtons['board-filters'];
+    filterButton.classList.toggle(
+      c('filters-active'),
+      visibilitySettings.some(([key]) => stateManager.isVisibilitySettingEnabled(key))
+    );
 
     if (
       stateManager.getSetting('show-board-settings') &&

@@ -63,6 +63,8 @@ export interface KanbanSettings {
   'date-trigger'?: string;
   'full-list-lane-width'?: boolean;
   'hide-card-count'?: boolean;
+  'hide-completed-cards'?: boolean;
+  'hide-empty-lanes'?: boolean;
   'inline-metadata-position'?: 'body' | 'footer' | 'metadata-table';
   'lane-width'?: number;
   'link-date-to-daily-note'?: boolean;
@@ -93,6 +95,8 @@ export interface KanbanSettings {
   'time-trigger'?: string;
   'wrap-lanes'?: boolean;
 }
+
+export type BoardVisibilitySetting = 'hide-completed-cards' | 'hide-empty-lanes';
 
 export interface KanbanViewSettings {
   [frontmatterKey]?: KanbanFormat;

@@ -14,7 +14,7 @@ import { StateManager } from '../../StateManager';
 import { Icon } from '../Icon/Icon';
 import { IntersectionObserverContext } from '../context';
 import { c } from '../helpers';
-import { Board } from '../types';
+import { Board, Item } from '../types';
 import { fuzzyAnyFilter, useTableColumns } from './helpers';
 
 function useIntersectionObserver() {
@@ -87,16 +87,23 @@ function useIntersectionObserver() {
 export function TableView({
   boardData,
   stateManager,
+  hiddenCards,
 }: {
   boardData: Board;
   stateManager: StateManager;
+  hiddenCards?: ReadonlySet<Item>;
 }) {
   const { bindObserver, context } = useIntersectionObserver();
-  const { data, columns, state, setSorting } = useTableColumns(boardData, stateManager);
+  const { data, columns, state, setSorting } = useTableColumns(
+    boardData,
+    stateManager,
+    hiddenCards
+  );
   const table = useReactTable({
     data,
     columns,
     state,
+    getRowId: (row) => row.item.id,
     globalFilterFn: fuzzyAnyFilter,
     getColumnCanGlobalFilter: () => true,
     enableColumnResizing: true,

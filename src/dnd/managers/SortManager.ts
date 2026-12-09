@@ -203,7 +203,8 @@ export class SortManager {
             index !== from &&
             index !== from + 1 &&
             this.masonryLayout.current === layout &&
-            this.sortables.get(dragEntity.entityId) === source
+            this.sortables.get(dragEntity.entityId) === source &&
+            layout.canCommitDrop()
           ) {
             this.dndManager.onDrop(dragEntity, { ...dragEntity, getPath: () => [index] });
           }

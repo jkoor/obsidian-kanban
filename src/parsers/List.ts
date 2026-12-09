@@ -1,6 +1,7 @@
 import { isPlainObject } from 'is-plain-object';
 import { TFile } from 'obsidian';
 import { getAPI } from 'obsidian-dataview';
+import { BoardVisibilitySetting } from 'src/Settings';
 import { StateManager } from 'src/StateManager';
 import { Board, Item } from 'src/components/types';
 
@@ -14,7 +15,7 @@ import {
   updateItemContent,
 } from './formats/list';
 import { hydrateBoard, hydratePostOp } from './helpers/hydrateBoard';
-import { parseMarkdown } from './parseMarkdown';
+import { parseMarkdown, setVisibilitySetting } from './parseMarkdown';
 
 const generatedKeys: Array<string | number> = [
   'id',
@@ -42,6 +43,10 @@ export class ListFormat implements BaseFormat {
 
   boardToMd(board: Board) {
     return boardToMd(this.stateManager.app, board);
+  }
+
+  setVisibilitySetting(md: string, key: BoardVisibilitySetting, enabled: boolean) {
+    return setVisibilitySetting(md, key, enabled);
   }
 
   mdToBoard(md: string, reuseState = true) {

@@ -492,5 +492,10 @@ export function boardToMd(app: App, board: Board) {
 
   const frontmatter = ['---', '', stringifyYaml(board.data.frontmatter), '---', '', ''].join('\n');
 
-  return frontmatter + lanes + archiveToMd(app, board.data.archive) + settingsToCodeblock(board);
+  return (
+    frontmatter +
+    lanes +
+    archiveToMd(app, board.data.archive) +
+    settingsToCodeblock(board.data.settings)
+  );
 }
