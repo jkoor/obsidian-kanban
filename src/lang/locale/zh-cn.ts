@@ -70,6 +70,8 @@ const lang: Lang = {
     '从看板卡片创建的笔记会放置到该文件夹中。如果为空，笔记将会放置到 Obsidian 的默认文件存放位置。',
   'Default folder': '默认文件夹',
   'List width': '列宽',
+  'Wrap lists': '自动换行',
+  'Arrange lists in rows and scroll the board vertically.': '将列分行排列，上下滚动看板。',
   'Expand lists to full width in list view': '在列表视图中将列扩展至全宽',
   'Enter a number to set the list width in pixels.': '输入一个像素值来设置列的宽度',
   'Maximum number of archived cards': '单个看板内已归档卡片的最大数量',

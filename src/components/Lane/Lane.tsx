@@ -29,6 +29,7 @@ export interface DraggableLaneProps {
   laneIndex: number;
   isStatic?: boolean;
   collapseDir: 'horizontal' | 'vertical';
+  wrapLanes?: boolean;
   isCollapsed?: boolean;
 }
 
@@ -37,6 +38,7 @@ function DraggableLaneRaw({
   lane,
   laneIndex,
   collapseDir,
+  wrapLanes = false,
   isCollapsed = false,
 }: DraggableLaneProps) {
   const [editState, setEditState] = useState<EditState>(EditingState.cancel);
@@ -52,10 +54,10 @@ function DraggableLaneRaw({
   const insertionMethod = stateManager.useSetting('new-card-insertion-method');
   const laneStyles = useMemo(
     () =>
-      !(isCollapsed && collapseDir === 'horizontal') && (fullWidth || laneWidth)
+      !wrapLanes && !(isCollapsed && collapseDir === 'horizontal') && (fullWidth || laneWidth)
         ? { width: fullWidth ? '100%' : `${laneWidth}px` }
         : undefined,
-    [fullWidth, laneWidth, isCollapsed]
+    [wrapLanes, collapseDir, fullWidth, laneWidth, isCollapsed]
   );
 
   const elementRef = useRef<HTMLDivElement>(null);
@@ -119,6 +121,7 @@ function DraggableLaneRaw({
 
   const DroppableComponent = isStatic ? StaticDroppable : Droppable;
   const SortableComponent = isStatic ? StaticSortable : Sortable;
+  const dropData = useMemo(() => (wrapLanes ? { ...lane, accepts: [] } : lane), [wrapLanes, lane]);
   const CollapsedDropArea = !isCollapsed || isStatic ? Fragment : Droppable;
   const dropAreaProps: DraggableProps = useMemo(() => {
     if (!isCollapsed || isStatic) return {} as any;
@@ -126,7 +129,7 @@ function DraggableLaneRaw({
       id: generateInstanceId(),
       type: 'lane',
       accepts: [DataTypes.Item],
-      acceptsSort: [DataTypes.Lane],
+      acceptsSort: wrapLanes ? [] : [DataTypes.Lane],
     };
     return {
       elementRef: elementRef,
@@ -135,7 +138,7 @@ function DraggableLaneRaw({
       index: laneIndex,
       data: data,
     };
-  }, [isCollapsed, laneIndex, isStatic]);
+  }, [isCollapsed, laneIndex, isStatic, wrapLanes]);
 
   return (
     <SortContext.Provider value={lane.data.sorted ?? null}>
@@ -158,7 +161,7 @@ function DraggableLaneRaw({
         >
           <CollapsedDropArea {...dropAreaProps}>
             <LaneHeader
-              bindHandle={bindHandle}
+              bindHandle={wrapLanes ? undefined : bindHandle}
               laneIndex={laneIndex}
               lane={lane}
               setIsItemInputVisible={isCompactPrepend ? setEditState : undefined}
@@ -181,7 +184,7 @@ function DraggableLaneRaw({
                 measureRef={measureRef}
                 id={lane.id}
                 index={laneIndex}
-                data={lane}
+                data={dropData}
               >
                 <ScrollContainer
                   className={classcat([c('lane-items'), c('vertical')])}
@@ -190,7 +193,11 @@ function DraggableLaneRaw({
                   isStatic={isStatic}
                   triggerTypes={laneAccepts}
                 >
-                  <SortableComponent onSortChange={setIsSorting} axis="vertical">
+                  <SortableComponent
+                    onSortChange={setIsSorting}
+                    axis="vertical"
+                    collapsePlaceholderOnLeave={wrapLanes}
+                  >
                     <Items
                       items={lane.children}
                       isStatic={isStatic}
@@ -221,9 +228,10 @@ export const DraggableLane = memo(DraggableLaneRaw);
 export interface LanesProps {
   lanes: Lane[];
   collapseDir: 'horizontal' | 'vertical';
+  wrapLanes: boolean;
 }
 
-function LanesRaw({ lanes, collapseDir }: LanesProps) {
+function LanesRaw({ lanes, collapseDir, wrapLanes }: LanesProps) {
   const search = useContext(SearchContext);
   const { view } = useContext(KanbanContext);
   const boardView = view.useViewState(frontmatterKey) || 'board';
@@ -235,6 +243,7 @@ function LanesRaw({ lanes, collapseDir }: LanesProps) {
         return (
           <DraggableLane
             collapseDir={collapseDir}
+            wrapLanes={wrapLanes}
             isCollapsed={(search?.query && !search.lanes.has(lane)) || !!collapseState[i]}
             key={boardView + lane.id}
             lane={lane}

@@ -54,10 +54,12 @@ const { outputFiles } = buildSync({
     contents: `
       export { default as KanbanPlugin } from './src/main';
       export { KanbanView, kanbanViewType } from './src/KanbanView';
+      export { SettingsManager } from './src/Settings';
       export { StateManager } from './src/StateManager';
       export { getDefaultLocale } from './src/components/Editor/datePickerLocale';
       export { bindEditorClickOutside } from './src/components/Editor/useEditorClickOutside';
       export { maybeCompleteForMove } from './src/components/helpers';
+      export { DragManager } from './src/dnd/managers/DragManager';
       export { moveEntity } from './src/dnd/util/data';
       export { t } from './src/lang/helpers';
       export { default as en } from './src/lang/locale/en';
@@ -248,6 +250,83 @@ for (const [useTab, indent] of [
     assert.equal(reopened.state.data.archive[0].data.checked, true);
   });
 }
+
+test('saves multiple settings edits together without discarding newer board settings', () => {
+  const { SettingsManager } = defaultKanban;
+  let current = { 'lane-width': 272 };
+  const timers = new Map();
+  let timerId = 0;
+  const manager = new SettingsManager(
+    { app: {} },
+    { onSettingsChange: (applyUpdate) => (current = applyUpdate(current)) },
+    current
+  );
+  manager.win = {
+    clearTimeout: (id) => timers.delete(id),
+    setTimeout: (callback) => {
+      timers.set(++timerId, callback);
+      return timerId;
+    },
+  };
+
+  manager.applySettingsUpdate({ 'wrap-lanes': { $set: true } });
+  manager.applySettingsUpdate({ 'lane-width': { $set: 220 } });
+  current = { ...current, 'list-collapse': [true] };
+  assert.equal(timers.size, 1);
+  manager.cleanUp();
+  assert.equal(timers.size, 0);
+  assert.deepEqual(current, { 'wrap-lanes': true, 'lane-width': 220, 'list-collapse': [true] });
+});
+
+test('discards a hovered drop target when drag scrolling starts', () => {
+  const { DragManager } = defaultKanban;
+  const target = { entityId: 'previous-row' };
+  const events = [];
+  const win = {};
+  const manager = new DragManager(win, { emit: (...args) => events.push(args) }, new Map(), new Map());
+  const edge = { getData: () => ({ accepts: ['item'], win }), getHitbox: () => [0, 0, 100, 35] };
+  manager.scrollEntities.set('top', edge);
+  manager.dragEntity = { getData: () => ({ type: 'item', win }) };
+  manager.dragOrigin = { x: 10, y: 100 };
+  manager.dragPosition = { x: 10, y: 20 };
+  manager.dragOriginHitbox = [0, 90, 60, 120];
+  manager.primaryIntersection = target;
+  manager.handleScrollIntersect = () => true;
+
+  manager.calculateDragIntersect();
+  manager.dragEnd();
+
+  assert.equal(events[0][0], 'dragLeave');
+  assert.equal(events[0][1].primaryIntersection, target);
+  assert.equal(events[1][0], 'dragEnd');
+  assert.equal(events[1][1].primaryIntersection, undefined);
+});
+
+test('round-trips opt-in wrapping and card moves across date columns', async () => {
+  const { moveEntity } = defaultKanban;
+  const source = [
+    '---',
+    'kanban-plugin: board',
+    '---',
+    '',
+    ...Array.from({ length: 30 }, (_, i) => `## Day ${i + 1}\n\n${i === 1 ? '- [ ] Move me\n' : ''}`),
+  ].join('\n');
+  const { manager, writes } = await openBoard(source, false);
+  assert.equal(manager.getSetting('wrap-lanes'), null);
+  manager.setState((board) => {
+    const moved = moveEntity(board, [1, 0], [6, 0]);
+    return { ...moved, data: { ...moved.data, settings: { ...moved.data.settings, 'wrap-lanes': true } } };
+  });
+
+  const { manager: reopened } = await openBoard(writes[0], false);
+  assert.equal(reopened.getSetting('wrap-lanes'), true);
+  assert.deepEqual(
+    reopened.state.children.map((lane) => lane.data.title),
+    Array.from({ length: 30 }, (_, i) => `Day ${i + 1}`)
+  );
+  assert.equal(reopened.state.children[1].children.length, 0);
+  assert.equal(reopened.state.children[6].children[0].data.titleRaw, 'Move me');
+});
 
 test('keeps the original note when the settings footer fails to parse', async (t) => {
   const source =

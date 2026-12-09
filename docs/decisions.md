@@ -41,3 +41,9 @@ Git 对 `src` 下的 `.ts` 和 `.tsx` 使用 LF，与 ESLint 和 Prettier 的行
 `tsconfig.eslint.json` 继承原有编译选项并递归收录 TypeScript 源文件。扩大 `tsconfig.json` 的范围会改变本地类型检查的输入，忽略原来解析失败的文件会降低 lint 覆盖率。 [规格](../specs/002-restore-windows-lint.md) · [ESLint 项目配置](../tsconfig.eslint.json)
 
 类型检查和 lint 的文件范围统一，或 ESLint 更换类型信息的获取方式时，重议这个独立配置。
+
+## #8 月度看板按笔记顺序逐行排列（2026-12-09）
+
+010 将「自动换行」作为单看板选项，把 `wrap-lanes` 写入已有的 Markdown 设置块。网格随窗格宽度逐行放置列，卡片继续使用现有拖放与保存入口。逐行排布让日期保持可预测的顺序。按最短列补位的瀑布流会让任务量的变化影响后续日期位置。 [010 规格](../specs/010-monthly-board-layout.md)
+
+当用户需要按星期定位日期，或需要在网格中重排列时，分别重议月历布局和跨行插入规则。

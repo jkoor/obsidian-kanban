@@ -28,6 +28,7 @@ export class SortManager {
   hidden: Set<string>;
   isSorting: boolean;
   isPlaceholderActive: boolean;
+  collapsePlaceholderOnLeave = false;
   axis: Axis;
   placeholder: EntityAndElement | null;
   instanceId: string;
@@ -316,7 +317,7 @@ export class SortManager {
   };
 
   private dragLeaveTimeout = 0;
-  handleDragLeave = ({ dragEntity, primaryIntersection }: DragEventData) => {
+  handleDragLeave = ({ dragEntity, primaryIntersection, nextIntersection }: DragEventData) => {
     if (!this.isSorting) return;
 
     const { acceptsSort } = primaryIntersection.getData();
@@ -329,6 +330,15 @@ export class SortManager {
     const { win } = this.dndManager;
     win.clearTimeout(this.dragLeaveTimeout);
     win.clearTimeout(this.dragEnterTimeout);
+    if (
+      this.collapsePlaceholderOnLeave &&
+      !this.sortables.has(dragEntity.entityId) &&
+      !this.sortables.has(nextIntersection?.entityId)
+    ) {
+      this.resetSelf({ placeholderTransition: transitions.none });
+      return;
+    }
+
     this.dragLeaveTimeout = win.setTimeout(() => {
       this.resetSelf({ maintainHidden: true, maintainPlaceholder: true });
     }, dragLeaveDebounceLength);

@@ -23,6 +23,7 @@ export interface DragEventData {
   dragOriginHitbox?: Hitbox;
   dragPosition?: Coordinates;
   primaryIntersection?: Entity;
+  nextIntersection?: Entity;
   scrollIntersections?: [Entity, number][];
 }
 
@@ -212,9 +213,12 @@ export class DragManager {
       scrollEntities
     );
 
-    if (!isScrolling) {
-      this.handleHitboxIntersect(dragHitbox, this.dragEntity, hitboxHitboxes, hitboxEntities);
+    if (isScrolling) {
+      this.leaveIntersection();
+      return;
     }
+
+    this.handleHitboxIntersect(dragHitbox, this.dragEntity, hitboxHitboxes, hitboxEntities);
   }
 
   handleScrollIntersect(
@@ -316,8 +320,7 @@ export class DragManager {
     const primaryIntersection = getBestIntersect(hits, dragHitbox, dragEntity);
 
     if (this.primaryIntersection && this.primaryIntersection !== primaryIntersection) {
-      this.emitter.emit('dragLeave', this.getDragEventData(), this.primaryIntersection.entityId);
-      this.primaryIntersection = undefined;
+      this.leaveIntersection(primaryIntersection);
     }
 
     if (primaryIntersection && this.primaryIntersection !== primaryIntersection) {
@@ -331,6 +334,17 @@ export class DragManager {
       );
       this.primaryIntersection = primaryIntersection;
     }
+  }
+
+  private leaveIntersection(nextIntersection?: Entity) {
+    if (!this.primaryIntersection) return;
+
+    this.emitter.emit(
+      'dragLeave',
+      { ...this.getDragEventData(), nextIntersection },
+      this.primaryIntersection.entityId
+    );
+    this.primaryIntersection = undefined;
   }
 }
 

@@ -7,13 +7,19 @@ import { DndManagerContext, SortManagerContext } from './context';
 interface SortableProps extends WithChildren {
   axis: Axis;
   onSortChange?: (isSorting: boolean) => void;
+  collapsePlaceholderOnLeave?: boolean;
 }
 
 export function StaticSortable(props: SortableProps) {
   return <>{props.children}</>;
 }
 
-export function Sortable({ axis, children, onSortChange }: SortableProps) {
+export function Sortable({
+  axis,
+  children,
+  onSortChange,
+  collapsePlaceholderOnLeave = false,
+}: SortableProps) {
   const dndManager = useContext(DndManagerContext);
   const managerRef = useRef<SortManager>();
   const sortManager = useMemo(() => {
@@ -40,6 +46,7 @@ export function Sortable({ axis, children, onSortChange }: SortableProps) {
     return null;
   }
 
+  sortManager.collapsePlaceholderOnLeave = collapsePlaceholderOnLeave;
   return <SortManagerContext.Provider value={sortManager}>{children}</SortManagerContext.Provider>;
 }
 

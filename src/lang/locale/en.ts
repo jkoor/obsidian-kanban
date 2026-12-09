@@ -73,6 +73,9 @@ const en = {
     'Notes created from Kanban cards will be placed in this folder. If blank, they will be placed in the default location for this vault.',
   'Default folder': 'Default folder',
   'List width': 'List width',
+  'Wrap lists': 'Wrap lists',
+  'Arrange lists in rows and scroll the board vertically.':
+    'Arrange lists in rows and scroll the board vertically.',
   'Expand lists to full width in list view': 'Expand lists to full width in list view',
   'Enter a number to set the list width in pixels.':
     'Enter a number to set the list width in pixels.',

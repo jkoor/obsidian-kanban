@@ -90,6 +90,7 @@ export interface KanbanSettings {
   'tag-sort'?: TagSort[];
   'time-format'?: string;
   'time-trigger'?: string;
+  'wrap-lanes'?: boolean;
 }
 
 export interface KanbanViewSettings {
@@ -138,6 +139,7 @@ export const settingKeyLookup: Set<keyof KanbanSettings> = new Set([
   'tag-sort',
   'time-format',
   'time-trigger',
+  'wrap-lanes',
 ]);
 
 export type SettingRetriever = <K extends keyof KanbanSettings>(
@@ -152,7 +154,7 @@ export interface SettingRetrievers {
 }
 
 export interface SettingsManagerConfig {
-  onSettingsChange: (newSettings: KanbanSettings) => void;
+  onSettingsChange: (applyUpdate: (current: KanbanSettings) => KanbanSettings) => void;
 }
 
 export class SettingsManager {
@@ -163,6 +165,7 @@ export class SettingsManager {
   settings: KanbanSettings;
   cleanupFns: Array<() => void> = [];
   applyDebounceTimer: number = 0;
+  pendingUpdates: Spec<KanbanSettings>[] = [];
 
   constructor(plugin: KanbanPlugin, config: SettingsManagerConfig, settings: KanbanSettings) {
     this.app = plugin.app;
@@ -173,11 +176,21 @@ export class SettingsManager {
 
   applySettingsUpdate(spec: Spec<KanbanSettings>) {
     this.win.clearTimeout(this.applyDebounceTimer);
+    this.settings = update(this.settings, spec);
+    this.pendingUpdates.push(spec);
 
-    this.applyDebounceTimer = this.win.setTimeout(() => {
-      this.settings = update(this.settings, spec);
-      this.config.onSettingsChange(this.settings);
-    }, 1000);
+    this.applyDebounceTimer = this.win.setTimeout(() => this.flushSettingsUpdates(), 1000);
+  }
+
+  flushSettingsUpdates() {
+    if (this.pendingUpdates.length === 0) return;
+
+    this.win.clearTimeout(this.applyDebounceTimer);
+    const updates = this.pendingUpdates;
+    this.pendingUpdates = [];
+    this.config.onSettingsChange((current) =>
+      updates.reduce((next, spec) => update(next, spec), current)
+    );
   }
 
   getSetting(key: keyof KanbanSettings, local: boolean) {
@@ -331,6 +344,19 @@ export class SettingsManager {
               });
           });
       });
+
+    if (local) {
+      new Setting(contentEl)
+        .setName(t('Wrap lists'))
+        .setDesc(t('Arrange lists in rows and scroll the board vertically.'))
+        .addToggle((toggle) => {
+          toggle.setValue(this.settings['wrap-lanes'] === true).onChange((value) => {
+            this.applySettingsUpdate(
+              value ? { 'wrap-lanes': { $set: true } } : { $unset: ['wrap-lanes'] }
+            );
+          });
+        });
+    }
 
     new Setting(contentEl)
       .setName(t('List width'))
@@ -1533,6 +1559,7 @@ export class SettingsManager {
   }
 
   cleanUp() {
+    this.flushSettingsUpdates();
     this.win = null;
     this.cleanupFns.forEach((fn) => fn());
     this.cleanupFns = [];

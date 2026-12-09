@@ -22,7 +22,7 @@ import { KanbanContext, SearchContext } from './context';
 import { baseClassName, c, useSearchValue } from './helpers';
 import { DataTypes } from './types';
 
-const boardScrollTiggers = [DataTypes.Item, DataTypes.Lane];
+const boardScrollTriggers = [DataTypes.Item, DataTypes.Lane];
 const boardAccepts = [DataTypes.Lane];
 
 interface KanbanProps {
@@ -64,7 +64,11 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
   const maxArchiveLength = stateManager.useSetting('max-archive-size');
   const dateColors = stateManager.useSetting('date-colors');
   const tagColors = stateManager.useSetting('tag-colors');
+  const laneWidth = stateManager.useSetting('lane-width');
   const boardView = view.useViewState(frontmatterKey);
+  const wrapLanes =
+    boardData?.data.settings['wrap-lanes'] === true && boardView !== 'list' && boardView !== 'table';
+  const isVertical = wrapLanes || boardView === 'list';
 
   const closeLaneForm = useCallback(() => {
     if (stateManager.state?.children.length > 0) {
@@ -83,6 +87,11 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
       const board = rootRef.current?.getElementsByClassName(c('board'));
 
       if (board?.length) {
+        if (wrapLanes) {
+          board[0].firstElementChild?.lastElementChild?.scrollIntoView({ block: 'start' });
+          return;
+        }
+
         animateScrollTo([board[0].scrollWidth, 0], {
           elementToScroll: board[0],
           speed: 300,
@@ -93,7 +102,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
         });
       }
     });
-  }, []);
+  }, [wrapLanes]);
 
   useEffect(() => {
     const onSearchHotkey = (data: { commandId: string; data: string }) => {
@@ -224,6 +233,7 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
               baseClassName,
               {
                 'something-is-dragging': isAnythingDragging,
+                [c('wrap-lanes')]: wrapLanes,
               },
               ...getCSSClass(boardData.data.frontmatter),
             ])}
@@ -273,21 +283,31 @@ export const Kanban = ({ view, stateManager }: KanbanProps) => {
                 className={classcat([
                   c('board'),
                   {
-                    [c('horizontal')]: boardView !== 'list',
-                    [c('vertical')]: boardView === 'list',
+                    [c('horizontal')]: !isVertical,
+                    [c('vertical')]: isVertical,
                     'is-adding-lane': isLaneFormVisible,
                   },
                 ])}
-                triggerTypes={boardScrollTiggers}
+                triggerTypes={boardScrollTriggers}
               >
-                <div>
+                <div
+                  style={
+                    wrapLanes && laneWidth > 0 ? { '--lane-width': `${laneWidth}px` } : undefined
+                  }
+                >
                   <Sortable axis={axis}>
-                    <Lanes lanes={boardData.children} collapseDir={axis} />
-                    <SortPlaceholder
-                      accepts={boardAccepts}
-                      className={c('lane-placeholder')}
-                      index={boardData.children.length}
+                    <Lanes
+                      lanes={boardData.children}
+                      collapseDir={isVertical ? 'vertical' : 'horizontal'}
+                      wrapLanes={wrapLanes}
                     />
+                    {!wrapLanes && (
+                      <SortPlaceholder
+                        accepts={boardAccepts}
+                        className={c('lane-placeholder')}
+                        index={boardData.children.length}
+                      />
+                    )}
                   </Sortable>
                 </div>
               </ScrollContainer>

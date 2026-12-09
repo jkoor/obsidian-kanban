@@ -116,8 +116,8 @@ export default class KanbanPlugin extends Plugin {
     );
 
     this.settingsTab = new KanbanSettingsTab(this, {
-      onSettingsChange: async (newSettings) => {
-        this.settings = newSettings;
+      onSettingsChange: async (applyUpdate) => {
+        this.settings = applyUpdate(this.settings);
         await this.saveSettings();
 
         // Force a complete re-render when settings change
