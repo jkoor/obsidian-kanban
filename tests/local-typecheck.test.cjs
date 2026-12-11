@@ -516,6 +516,25 @@ test('appends the visibility footer after ordinary code and protects dirty or in
   assert.equal(writes.length, 1);
 });
 
+test('restores filters from spaced settings blocks and updates the last block in place', async () => {
+  for (const eol of ['\n', '\r\n']) {
+    const block = (json) => ['%% kanban:settings', '', '```', json, '```', '  ', '%%'].join(eol);
+    const first = block('{"wrap-lanes":true,"hide-completed-cards":false}');
+    const last = block('{"hide-completed-cards":true,"hide-empty-lanes":true}');
+    const source = [historySource.replace(/\n/g, eol), first, last].join(eol + eol);
+    const { manager, writes } = await openBoard(source, false);
+    assert.equal(manager.isVisibilitySettingEnabled('hide-completed-cards'), true);
+    assert.equal(manager.isVisibilitySettingEnabled('hide-empty-lanes'), true);
+    assert.equal(manager.getSetting('wrap-lanes'), true);
+    assert.equal(manager.toggleVisibilitySetting('hide-empty-lanes'), true);
+    assert.deepEqual(writes, [source.replace('"hide-empty-lanes":true', '"hide-empty-lanes":false')]);
+    const reopened = await openBoard(writes[0], false);
+    assert.equal(reopened.manager.isVisibilitySettingEnabled('hide-empty-lanes'), false);
+    assert.equal(reopened.manager.isVisibilitySettingEnabled('hide-completed-cards'), true);
+    assert.equal(reopened.manager.getSetting('wrap-lanes'), true);
+  }
+});
+
 test('updates a legacy settings footer without its closing comment and protects invalid JSON', async (t) => {
   const log = t.mock.method(console, 'error', () => {});
   for (const lineEnding of ['\n', '\r']) {

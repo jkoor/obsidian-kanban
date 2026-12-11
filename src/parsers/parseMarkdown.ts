@@ -59,14 +59,15 @@ export function setBoardViewMode(md: string, mode: KanbanFormat) {
   return md.slice(0, start) + lineEnding + yaml + md.slice(end);
 }
 
-function extractSettingsFooter(md: string) {
+function extractSettingsFooters(md: string) {
   const openingPattern =
-    /^( {0,3}%% kanban:settings[ \t]*(?:\r\n?|\n) {0,3})```[ \t]*(?:\r\n?|\n)/gm;
+    /^( {0,3}%% kanban:settings(?:[ \t]*[\r\n])+ {0,3})```[ \t]*(?:\r\n?|\n)/gm;
   const openings: RegExpExecArray[] = [];
   for (let opening = openingPattern.exec(md); opening; opening = openingPattern.exec(md)) {
     openings.push(opening);
   }
-  if (!openings.length) return;
+  const footers: Array<{ settings: KanbanSettings; start: number; end: number }> = [];
+  if (!openings.length) return footers;
 
   // Inspect the Markdown structure before trusting a marker that may be part of a code example.
   const root = fromMarkdown(md, {
@@ -76,7 +77,7 @@ function extractSettingsFooter(md: string) {
   const topLevelFences = new Set(
     root.children.filter((node) => node.type === 'code').map((node) => node.position.start.offset)
   );
-  for (const opening of openings.reverse()) {
+  for (const opening of openings) {
     if (!topLevelFences.has(opening.index + opening[1].length)) continue;
     const start = opening.index + opening[0].length;
     const body = md.slice(start);
@@ -84,27 +85,29 @@ function extractSettingsFooter(md: string) {
     if (!closing) continue;
 
     const remainder = body.slice(closing.index + closing[0].length);
-    if (remainder.trim() && !/^(?:\r\n?|\n) {0,3}%%[ \t]*(?:\r\n?|\n|$)/.test(remainder)) {
+    if (!/^(?:[ \t]*[\r\n])+ {0,3}%%[ \t]*(?:[\r\n]|$)/.test(remainder) && remainder.trim()) {
       continue;
     }
 
     const rawSettings = body.slice(0, closing.index).trimEnd();
     try {
-      return {
+      footers.push({
         settings: JSON.parse(rawSettings) as KanbanSettings,
         start,
         end: start + rawSettings.length,
-      };
+      });
     } catch (cause) {
       throw Object.assign(new Error(t('Invalid Kanban file: problems parsing board settings')), {
         cause,
       });
     }
   }
+  return footers;
 }
 
 export function setVisibilitySetting(md: string, key: BoardVisibilitySetting, enabled: boolean) {
-  const footer = extractSettingsFooter(md);
+  const footers = extractSettingsFooters(md);
+  const footer = footers[footers.length - 1];
   const settings = { ...footer?.settings, [key]: enabled };
   if (footer) {
     return md.slice(0, footer.start) + JSON.stringify(settings) + md.slice(footer.end);
@@ -112,7 +115,7 @@ export function setVisibilitySetting(md: string, key: BoardVisibilitySetting, en
   const lineEnding = md.match(/\r\n?|\n/)?.[0] ?? '\n';
   const block = settingsToCodeblock(settings, lineEnding);
   const appended = md + block;
-  if (extractSettingsFooter(appended)) return appended;
+  if (extractSettingsFooters(appended).length) return appended;
 
   // An unclosed code fence at the end can consume an appended settings block.
   const { end } = extractFrontmatter(md);
@@ -244,9 +247,11 @@ function getMdastExtensions(stateManager: StateManager, md: string) {
 
 export function parseMarkdown(stateManager: StateManager, md: string) {
   const { data: mdFrontmatter } = extractFrontmatter(md);
-  const settings: KanbanSettings & Record<string, unknown> = {
-    ...extractSettingsFooter(md)?.settings,
-  };
+  // Older builds appended another block when blank lines surrounded the settings fence.
+  const settings = extractSettingsFooters(md).reduce<KanbanSettings & Record<string, unknown>>(
+    (merged, footer) => ({ ...merged, ...footer.settings }),
+    {}
+  );
   const fileFrontmatter: Record<string, any> = {};
 
   Object.keys(mdFrontmatter).forEach((key) => {
